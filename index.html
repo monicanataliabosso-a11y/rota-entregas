@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#16181d">
+<title>Rota de entregas</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eceef1,#0f1114);--panel:light-dark(#fff,#1a1d22);--ink:light-dark(#16181d,#eef0f3);--mut:light-dark(#5d6470,#9aa2ad);--line:light-dark(#d5dae0,#2b3038);--asf:#16181d;--sig:#ffc400;--ok:#1f9d55;--bad:#d93025}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+header{background:var(--asf);color:#fff;padding:16px}
+.w{max-width:720px;margin:0 auto}
+h1{font-size:34px}
+.prog{display:flex;justify-content:space-between;align-items:baseline;margin-top:10px;font-size:17px}
+.prog b{font-family:"Barlow Condensed";font-size:28px;color:var(--sig)}
+.bar{height:10px;background:#2f343c;border-radius:5px;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--sig);width:0;transition:width .3s}
+main{padding:16px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+h2{font-size:24px;margin-bottom:10px}
+.next{border:3px solid var(--sig)}
+.tag{display:inline-block;font-size:14px;font-weight:600;padding:2px 10px;border-radius:20px;background:var(--sig);color:#16181d}
+.addr{font-family:"Barlow Condensed";font-size:30px;font-weight:700;margin:8px 0 4px}
+.sub{color:var(--mut);font-size:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.row>*{flex:1 1 140px}
+button,a.b{display:flex;align-items:center;justify-content:center;min-height:52px;padding:8px 14px;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--ink);font:600 17px Barlow,sans-serif;text-decoration:none;cursor:pointer;text-align:center}
+button:focus-visible,a.b:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--sig);outline-offset:2px}
+.y{background:var(--sig);border-color:var(--sig);color:#16181d}
+.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.no{background:var(--bad);border-color:var(--bad);color:#fff}
+.dk{background:var(--asf);border-color:var(--asf);color:#fff}
+.sm{min-height:44px;font-size:15px;flex:0 0 auto;padding:6px 12px}
+label{display:block;font-weight:600;margin-top:10px}
+input,textarea{width:100%;font:16px Barlow,sans-serif;padding:12px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin-top:4px}
+textarea{min-height:130px}
+ol{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+li:first-child{border-top:0}
+.n{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font:700 20px "Barlow Condensed";background:var(--line)}
+li.entregue .n{background:var(--ok);color:#fff}
+li.problema .n{background:var(--bad);color:#fff}
+li.entregue .t,li.problema .t{text-decoration:line-through;color:var(--mut)}
+.t{font-weight:600;font-size:17px;overflow-wrap:anywhere}
+.st{font-size:14px;color:var(--mut)}
+.st.p{color:var(--bad);font-weight:600}
+.why{display:none}.why.on{display:flex}
+.empty{text-align:center;padding:24px 8px}
+.empty .big{font-size:30px;margin-bottom:6px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--asf);color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+.ask{display:none;margin-top:10px}.ask.on{display:flex}
+summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer;margin-top:8px}
+.note{font-size:14px;color:var(--mut);margin-top:8px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<style>
+.gps{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:15px}
+.dot{width:12px;height:12px;border-radius:50%;background:#6b7280;flex:none}
+.dot.on{background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.25)}
+.dot.err{background:var(--bad)}
+.km{font:700 22px "Barlow Condensed";color:var(--ink);margin-left:6px}
+.warn{color:var(--bad);font-weight:600;font-size:14px}
+</style>
+</head>
+<body>
+<header><div class="w">
+  <h1>Rota de entregas</h1>
+  <div class="prog"><span id="pt">Nenhuma parada ainda</span><b id="pn"></b></div>
+  <div class="bar"><i id="pb"></i></div>
+  <div class="gps"><span class="dot" id="gd"></span><span id="gt">GPS desligado</span></div>
+</div></header>
+
+<main class="w">
+  <section id="gpsS">
+    <h2>Ligar o GPS</h2>
+    <p class="sub">O programa usa a localização pra escolher sempre a entrega mais perto de onde você está.</p>
+    <div class="row"><button class="y" id="gOn">Ligar GPS</button></div>
+  </section>
+
+  <section>
+    <form id="q">
+      <label for="qi" style="margin-top:0">Novo endereço</label>
+      <div class="row" style="margin-top:4px"><input id="qi" autocomplete="off" enterkeyhint="done" placeholder="Rua Sete de Setembro 120" style="flex:3 1 200px;margin:0"><button class="y" type="submit" style="flex:1 1 90px">Pôr</button></div>
+      <p class="note">Digite ou aperte o microfone do teclado e fale. Bairro depois de um traço ajuda: <i>Rua X 10 - Centro</i>.</p>
+    </form>
+    <details><summary>Colar uma lista inteira</summary>
+      <p class="sub">Um endereço por linha (dá pra copiar do WhatsApp).</p>
+      <textarea id="bulk" aria-label="Endereços, um por linha"></textarea>
+      <div class="row"><button class="y" id="bAdd">Pôr todos</button></div>
+    </details>
+    <p class="note" id="geo"></p>
+  </section>
+
+  <section class="next" id="next"></section>
+
+  <section>
+    <h2>Ordem da rota</h2>
+    <p class="sub">Sempre da mais perto pra mais longe, a partir de onde você está.</p>
+    <ol id="list"></ol>
+    <div class="row"><a class="b dk" id="route" href="#" target="_blank" rel="noopener">Rota no Maps</a></div>
+  </section>
+
+  <section id="edS" hidden>
+    <h2>Editar parada</h2>
+    <form id="f">
+      <label for="fe">Endereço (rua e número)</label>
+      <input id="fe" autocomplete="off">
+      <label for="fb">Bairro</label>
+      <input id="fb" autocomplete="off">
+      <label for="fn">Nome do cliente</label>
+      <input id="fn" autocomplete="off">
+      <label for="ff">Telefone</label>
+      <input id="ff" inputmode="tel" autocomplete="off">
+      <label for="fo">Observação</label>
+      <input id="fo" autocomplete="off">
+      <div class="row"><button class="y" type="submit">Salvar</button><button type="button" id="fc">Cancelar</button></div>
+    </form>
+  </section>
+
+  <section>
+    <h2>Fim do dia</h2>
+    <div class="row">
+      <button class="dk" id="copy">Copiar resumo pro WhatsApp</button>
+      <button class="no" id="clr">Começar rota nova</button>
+    </div>
+    <div class="ask" id="clrAsk"><div class="row" style="width:100%"><span style="flex-basis:100%;font-weight:600">Apagar todas as paradas?</span><button class="no" id="clrY">Sim, apagar</button><button id="clrN">Não</button></div></div>
+    <label for="city">Cidade (o GPS preenche sozinho)</label>
+    <input id="city" autocomplete="off">
+    <p class="note">As paradas ficam salvas só neste celular. Os endereços são localizados pelo mapa gratuito OpenStreetMap.</p>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const K='rota-gps-v1';
+let S={city:'',stops:[]};
+try{const d=JSON.parse(localStorage.getItem(K));if(d&&Array.isArray(d.stops))S=d}catch(e){}
+let editId=null,me=null,watch=null,busy=false;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+const full=s=>[s.end,s.bairro,S.city].filter(Boolean).join(', ');
+const gm=s=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(full(s));
+const wz=s=>'https://waze.com/ul?navigate=yes&q='+encodeURIComponent(full(s));
+const digits=f=>String(f||'').replace(/\D/g,'');
+const wa=f=>{let d=digits(f);if(d.length<=11)d='55'+d;return 'https://wa.me/'+d};
+const hora=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2200)};
+const MOT=['Cliente ausente','Endereço não achado','Recusou','Outro motivo'];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+function dist(a,b){const R=6371,r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dn=r(b.lon-a.lon);
+  const h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+const fkm=k=>k<1?Math.round(k*1000/10)*10+' m':k.toFixed(1).replace('.',',')+' km';
+
+/* ordem: sempre a mais perto da posição atual, depois a mais perto dessa, e assim por diante */
+function order(){
+  const p=S.stops.filter(s=>s.status==='pendente');
+  const geo=p.filter(s=>s.lat!=null),nogeo=p.filter(s=>s.lat==null);
+  let cur=me,out=[];
+  if(!cur&&geo.length)cur=geo[0];
+  const left=geo.slice();
+  while(left.length){
+    let bi=0,bd=Infinity;
+    left.forEach((s,i)=>{const d=dist(cur,s);if(d<bd){bd=d;bi=i}});
+    const s=left.splice(bi,1)[0];s._d=bd;out.push(s);cur=s;
+  }
+  return [...out,...nogeo];
+}
+
+/* localizar endereços no mapa (OpenStreetMap, 1 por segundo) */
+async function nom(q){
+  const u='https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&accept-language=pt-BR&q='+encodeURIComponent(q);
+  const r=await fetch(u,{headers:{'Accept':'application/json'}});if(!r.ok)throw 0;const j=await r.json();
+  return j[0]?{lat:+j[0].lat,lon:+j[0].lon}:null;
+}
+async function geocode(){
+  if(busy)return;busy=true;
+  try{
+    for(;;){
+      const s=S.stops.find(x=>x.lat==null&&!x.fail&&x.status==='pendente');
+      if(!s)break;
+      const left=S.stops.filter(x=>x.lat==null&&!x.fail&&x.status==='pendente').length;
+      $('geo').textContent='Procurando no mapa: faltam '+left+'...';
+      let g=null;
+      try{
+        g=await nom([s.end,s.bairro,S.city].filter(Boolean).join(', '));
+        if(!g&&s.bairro){await sleep(1100);g=await nom([s.end,S.city].filter(Boolean).join(', '))}
+        if(!g&&/\d/.test(s.end)){await sleep(1100);g=await nom([s.end.replace(/\d+/g,'').trim(),S.city].filter(Boolean).join(', '))}
+      }catch(e){$('geo').textContent='Sem internet pra achar os endereços. Tento de novo sozinho.';busy=false;setTimeout(geocode,15000);return}
+      if(g){s.lat=g.lat;s.lon=g.lon}else s.fail=true;
+      save();render();await sleep(1100);
+    }
+    const f=S.stops.filter(x=>x.fail&&x.status==='pendente').length;
+    $('geo').textContent=f?f+' endereço(s) não achado(s) no mapa: aperte Editar e confira.':'';
+  }finally{busy=false}
+}
+
+async function cityFromGps(){
+  if(S.city||!me)return;
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=pt-BR&lat=${me.lat}&lon=${me.lon}`);
+    const j=await r.json(),a=j.address||{};
+    const c=a.city||a.town||a.village||a.municipality;
+    if(c){S.city=c+(a.state?' - '+a.state:'');save();render();geocode()}
+  }catch(e){}
+}
+
+function gpsOn(){
+  if(!navigator.geolocation){$('gt').textContent='Este celular não tem GPS no navegador';$('gd').className='dot err';return}
+  $('gt').textContent='Procurando sinal...';
+  watch=navigator.geolocation.watchPosition(p=>{
+    const first=!me;me={lat:p.coords.latitude,lon:p.coords.longitude};
+    $('gd').className='dot on';$('gt').textContent='GPS ligado (precisão '+Math.round(p.coords.accuracy)+' m)';
+    $('gpsS').hidden=true;
+    try{localStorage.setItem(K+'-gps','1')}catch(e){}
+    if(first)cityFromGps();
+    render();
+  },e=>{
+    $('gd').className='dot err';
+    $('gt').textContent=e.code===1?'GPS bloqueado: libere a localização pra este site':'Sem sinal de GPS';
+    $('gpsS').hidden=false;
+  },{enableHighAccuracy:true,maximumAge:10000,timeout:30000});
+}
+$('gOn').addEventListener('click',gpsOn);
+
+function render(){
+  const tot=S.stops.length,done=S.stops.filter(s=>s.status!=='pendente').length,ok=S.stops.filter(s=>s.status==='entregue').length;
+  $('pt').textContent=tot?`${ok} entregues · ${tot-done} faltam`:'Nenhuma parada ainda';
+  $('pn').textContent=tot?`${done}/${tot}`:'';
+  $('pb').style.width=tot?(done/tot*100)+'%':'0';
+  const ord=order(),nx=ord[0];
+  if(!tot)$('next').innerHTML=`<div class="empty"><div class="big">Comece pelos endereços</div><div class="sub">Escreva ou fale o endereço no campo acima.</div></div>`;
+  else if(!nx)$('next').innerHTML=`<div class="empty"><div class="big">Rota terminada</div><div class="sub">${ok} entregues de ${tot}. Copie o resumo no fim da página.</div></div>`;
+  else{
+    $('next').innerHTML=`<span class="tag">${me&&nx.lat!=null?'Mais perto de você':'Próxima'}</span>${me&&nx._d!=null?`<span class="km">${fkm(nx._d)}</span>`:''}
+    <div class="addr">${esc(nx.end)}</div>
+    <div class="sub">${esc([nx.bairro,nx.nome].filter(Boolean).join(' · '))}</div>
+    ${nx.lat==null?`<div class="warn">${nx.fail?'Não achei no mapa':'Procurando no mapa...'}</div>`:''}
+    ${nx.obs?`<div class="sub"><b>Obs:</b> ${esc(nx.obs)}</div>`:''}
+    ${nx.fone?`<div class="sub">Tel: ${esc(nx.fone)}</div>`:''}
+    <div class="row">
+      <a class="b dk" href="${esc(gm(nx))}" target="_blank" rel="noopener">Google Maps</a>
+      <a class="b dk" href="${esc(wz(nx))}" target="_blank" rel="noopener">Waze</a>
+      ${nx.fone?`<a class="b" href="tel:${esc(digits(nx.fone))}">Ligar</a><a class="b" href="${esc(wa(nx.fone))}" target="_blank" rel="noopener">WhatsApp</a>`:''}
+    </div>
+    <div class="row"><button class="ok" data-a="ok" data-id="${nx.id}">Entregue</button><button class="no" data-a="why" data-id="${nx.id}">Não deu</button></div>
+    <div class="row why" id="why-${nx.id}">${MOT.map(m=>`<button class="sm" data-a="mot" data-m="${esc(m)}" data-id="${nx.id}">${esc(m)}</button>`).join('')}</div>`;
+  }
+  const doneL=S.stops.filter(s=>s.status!=='pendente');
+  $('list').innerHTML=[...ord,...doneL].map((s,i)=>`<li class="${s.status}">
+    <div class="n">${s.status==='pendente'?i+1:'✓'}</div>
+    <div>
+      <div class="t">${esc(s.end)}</div>
+      <div class="st">${esc([s.bairro,s.nome,s.fone].filter(Boolean).join(' · '))}${s.status==='pendente'&&s._d!=null&&me?' · '+fkm(s._d):''}</div>
+      ${s.status==='pendente'&&s.lat==null?`<div class="st p">${s.fail?'Não achei no mapa: confira o endereço':'Procurando no mapa...'}</div>`:''}
+      ${s.status==='entregue'?`<div class="st">Entregue às ${esc(s.hora)}</div>`:''}
+      ${s.status==='problema'?`<div class="st p">${esc(s.motivo)} · ${esc(s.hora)}</div>`:''}
+      <div class="row">
+        <a class="b sm" href="${esc(gm(s))}" target="_blank" rel="noopener">Mapa</a>
+        <button class="sm" data-a="ed" data-id="${s.id}">Editar</button>
+        ${s.status!=='pendente'?`<button class="sm" data-a="re" data-id="${s.id}">Desfazer</button>`:`<button class="sm" data-a="del" data-id="${s.id}">Tirar</button>`}
+      </div>
+    </div></li>`).join('');
+  const p=ord.slice(0,10),r=$('route');
+  if(p.length){
+    const dest=p[p.length-1],way=p.slice(0,-1).map(full).join('|');
+    r.href='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(full(dest))+(way?'&waypoints='+encodeURIComponent(way):'');
+    r.textContent=p.length>1?`Próximas ${p.length} no Maps`:'Última no Maps';r.hidden=false;
+  }else r.hidden=true;
+  if(document.activeElement!==$('city'))$('city').value=S.city;
+}
+
+const find=id=>S.stops.find(s=>s.id===id);
+document.body.addEventListener('click',e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const s=find(b.dataset.id),a=b.dataset.a;if(!s)return;
+  if(a==='ok'){s.status='entregue';s.hora=hora();toast('Entregue às '+s.hora)}
+  else if(a==='why'){$('why-'+s.id).classList.toggle('on');return}
+  else if(a==='mot'){s.status='problema';s.motivo=b.dataset.m;s.hora=hora();toast('Anotado: '+s.motivo)}
+  else if(a==='re'){s.status='pendente';delete s.motivo;delete s.hora}
+  else if(a==='del'){S.stops=S.stops.filter(x=>x!==s);toast('Parada tirada')}
+  else if(a==='ed'){editId=s.id;$('fe').value=s.end;$('fb').value=s.bairro||'';$('fn').value=s.nome||'';$('ff').value=s.fone||'';$('fo').value=s.obs||'';$('edS').hidden=false;$('edS').scrollIntoView({behavior:'smooth'});return}
+  save();render();
+  if(a==='ok'||a==='mot')scrollTo({top:0,behavior:'smooth'});
+});
+
+function resetForm(){editId=null;$('f').reset();$('edS').hidden=true}
+$('f').addEventListener('submit',e=>{
+  e.preventDefault();const s=find(editId);
+  const v={end:$('fe').value.trim(),bairro:$('fb').value.trim(),nome:$('fn').value.trim(),fone:$('ff').value.trim(),obs:$('fo').value.trim()};
+  if(!v.end||!s)return;
+  if(v.end!==s.end||v.bairro!==s.bairro){delete s.lat;delete s.lon;delete s.fail}
+  Object.assign(s,v);toast('Parada salva');resetForm();save();render();geocode();
+});
+$('fc').addEventListener('click',resetForm);
+
+function addLine(l){
+  let fone='';const m=l.match(/(\+?55\s?)?\(?\d{2}\)?\s?9?\s?\d{4}[-\s]?\d{4}/);
+  if(m&&digits(m[0]).length>=10){fone=m[0].trim();l=l.replace(m[0],'').trim()}
+  let bairro='';const k=l.lastIndexOf(' - ');
+  if(k>0){bairro=l.slice(k+3).trim();l=l.slice(0,k).trim()}
+  l=l.replace(/[\s,;-]+$/,'');
+  if(l)S.stops.push({id:uid(),status:'pendente',end:l,bairro,nome:'',fone,obs:''});
+}
+$('q').addEventListener('submit',e=>{
+  e.preventDefault();const v=$('qi').value.trim();if(v.length<3)return;
+  addLine(v);$('qi').value='';$('qi').focus();save();render();geocode();toast('Parada posta');
+});
+$('bAdd').addEventListener('click',()=>{
+  const lines=$('bulk').value.split('\n').map(l=>l.trim()).filter(l=>l.length>3);
+  lines.forEach(addLine);$('bulk').value='';save();render();geocode();toast(lines.length+' paradas postas');
+});
+
+$('copy').addEventListener('click',async()=>{
+  const d=new Date(),dt=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');
+  const ok=S.stops.filter(s=>s.status==='entregue'),pr=S.stops.filter(s=>s.status==='problema'),pe=S.stops.filter(s=>s.status==='pendente');
+  let t=`Rota ${dt}: ${ok.length} entregues de ${S.stops.length}`;
+  if(pr.length)t+=`\n\nNão entregues:\n`+pr.map(s=>`- ${s.end}${s.bairro?' ('+s.bairro+')':''}: ${s.motivo}`).join('\n');
+  if(pe.length)t+=`\n\nFaltam:\n`+pe.map(s=>`- ${s.end}`).join('\n');
+  try{await navigator.clipboard.writeText(t);toast('Resumo copiado')}catch(e){$('bulk').value=t;$('bulk').closest('details').open=true;$('bulk').select();toast('Copie o texto na caixa')}
+});
+
+$('clr').addEventListener('click',()=>$('clrAsk').classList.add('on'));
+$('clrN').addEventListener('click',()=>$('clrAsk').classList.remove('on'));
+$('clrY').addEventListener('click',()=>{S.stops=[];save();render();$('clrAsk').classList.remove('on');toast('Rota apagada')});
+$('city').addEventListener('change',e=>{S.city=e.target.value.trim();S.stops.forEach(s=>{if(s.status==='pendente'){delete s.lat;delete s.lon;delete s.fail}});save();render();geocode()});
+
+render();
+let had=false;try{had=localStorage.getItem(K+'-gps')==='1'}catch(e){}
+if(had)gpsOn();
+geocode();
+}
+</script>
+</body>
+</html>
