@@ -113,7 +113,7 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 
   <section>
     <h2>Ordem da rota</h2>
-    <p class="sub">Sempre da mais perto pra mais longe, a partir de onde você está.</p>
+    <p class="sub">Sempre da mais perto pra mais longe, a partir de onde você está. O número é o da entrega (na ordem em que foi posta).</p>
     <ol id="list"></ol>
     <div class="row"><a class="b dk" id="route" href="#" target="_blank" rel="noopener">Rota no Maps</a></div>
   </section>
@@ -155,6 +155,8 @@ const K='rota-gps-v1';
 let S={city:'',stops:[]};
 try{const d=JSON.parse(localStorage.getItem(K));if(d&&Array.isArray(d.stops))S=d}catch(e){}
 let editId=null,me=null,watch=null,busy=false;
+S.stops.forEach((s,i)=>{if(s.num==null)s.num=i+1});
+const nextNum=()=>S.stops.reduce((m,s)=>Math.max(m,s.num||0),0)+1;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
@@ -254,7 +256,7 @@ function render(){
   if(!tot)$('next').innerHTML=`<div class="empty"><div class="big">Comece pelos endereços</div><div class="sub">Escreva ou fale o endereço no campo acima.</div></div>`;
   else if(!nx)$('next').innerHTML=`<div class="empty"><div class="big">Rota terminada</div><div class="sub">${ok} entregues de ${tot}. Copie o resumo no fim da página.</div></div>`;
   else{
-    $('next').innerHTML=`<span class="tag">${me&&nx.lat!=null?'Mais perto de você':'Próxima'}</span>${me&&nx._d!=null?`<span class="km">${fkm(nx._d)}</span>`:''}
+    $('next').innerHTML=`<span class="tag">Entrega nº ${nx.num} · ${me&&nx.lat!=null?'mais perto de você':'próxima'}</span>${me&&nx._d!=null?`<span class="km">${fkm(nx._d)}</span>`:''}
     <div class="addr">${esc(nx.end)}</div>
     <div class="sub">${esc([nx.bairro,nx.nome].filter(Boolean).join(' · '))}</div>
     ${nx.lat==null?`<div class="warn">${nx.fail?'Não achei no mapa':'Procurando no mapa...'}</div>`:''}
@@ -270,7 +272,7 @@ function render(){
   }
   const doneL=S.stops.filter(s=>s.status!=='pendente');
   $('list').innerHTML=[...ord,...doneL].map((s,i)=>`<li class="${s.status}">
-    <div class="n">${s.status==='pendente'?i+1:'✓'}</div>
+    <div class="n">${s.num}</div>
     <div>
       <div class="t">${esc(s.end)}</div>
       <div class="st">${esc([s.bairro,s.nome,s.fone].filter(Boolean).join(' · '))}${s.status==='pendente'&&s._d!=null&&me?' · '+fkm(s._d):''}</div>
@@ -322,7 +324,7 @@ function addLine(l){
   let bairro='';const k=l.lastIndexOf(' - ');
   if(k>0){bairro=l.slice(k+3).trim();l=l.slice(0,k).trim()}
   l=l.replace(/[\s,;-]+$/,'');
-  if(l)S.stops.push({id:uid(),status:'pendente',end:l,bairro,nome:'',fone,obs:''});
+  if(l)S.stops.push({id:uid(),num:nextNum(),status:'pendente',end:l,bairro,nome:'',fone,obs:''});
 }
 /* sugestão de rua: primeiro as que ele já usou, depois o mapa (Photon/OpenStreetMap) */
 const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\b(rua|r\.|avenida|av\.?|travessa|tv\.?)\s+/g,'').replace(/\s+/g,' ').trim();
@@ -371,7 +373,7 @@ $('q').addEventListener('submit',e=>{
   const rua=$('qi').value.trim(),num=$('qn').value.trim(),bairro=$('qb').value.trim();
   if(rua.length<3){toast('Escreva a rua');$('qi').focus();return}
   if(!num){toast('Falta o número da casa');$('qn').focus();return}
-  const st={id:uid(),status:'pendente',end:rua+', '+(/^s\/?n$/i.test(num)?'SN':num),bairro,nome:'',fone:'',obs:''};
+  const st={id:uid(),num:nextNum(),status:'pendente',end:rua+', '+(/^s\/?n$/i.test(num)?'SN':num),bairro,nome:'',fone:'',obs:''};
   if(pick&&pick.lat!=null){st.rlat=pick.lat;st.rlon=pick.lon}
   S.stops.push(st);
   /* aprende a rua com o bairro */
@@ -379,7 +381,7 @@ $('q').addEventListener('submit',e=>{
   if(old){old.bairro=bairro||old.bairro;if(st.rlat!=null){old.lat=st.rlat;old.lon=st.rlon}}
   else S.ruas.unshift({nome:rua,bairro,lat:st.rlat,lon:st.rlon});
   S.ruas=S.ruas.slice(0,500);
-  pick=null;sugN++;showSug([]);$('q').reset();$('qi').focus();save();render();geocode();toast('Parada posta');
+  pick=null;sugN++;showSug([]);$('q').reset();$('qi').focus();save();render();geocode();toast('Entrega nº '+st.num+' posta');
 });
 $('bAdd').addEventListener('click',()=>{
   const lines=$('bulk').value.split('\n').map(l=>l.trim()).filter(l=>l.length>3);
@@ -390,8 +392,8 @@ $('copy').addEventListener('click',async()=>{
   const d=new Date(),dt=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');
   const ok=S.stops.filter(s=>s.status==='entregue'),pr=S.stops.filter(s=>s.status==='problema'),pe=S.stops.filter(s=>s.status==='pendente');
   let t=`Rota ${dt}: ${ok.length} entregues de ${S.stops.length}`;
-  if(pr.length)t+=`\n\nNão entregues:\n`+pr.map(s=>`- ${s.end}${s.bairro?' ('+s.bairro+')':''}: ${s.motivo}`).join('\n');
-  if(pe.length)t+=`\n\nFaltam:\n`+pe.map(s=>`- ${s.end}`).join('\n');
+  if(pr.length)t+=`\n\nNão entregues:\n`+pr.map(s=>`- Nº ${s.num} ${s.end}${s.bairro?' ('+s.bairro+')':''}: ${s.motivo}`).join('\n');
+  if(pe.length)t+=`\n\nFaltam:\n`+pe.map(s=>`- Nº ${s.num} ${s.end}`).join('\n');
   try{await navigator.clipboard.writeText(t);toast('Resumo copiado')}catch(e){$('bulk').value=t;$('bulk').closest('details').open=true;$('bulk').select();toast('Copie o texto na caixa')}
 });
 
