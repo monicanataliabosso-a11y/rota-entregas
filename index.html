@@ -65,6 +65,13 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 .dot.err{background:var(--bad)}
 .km{font:700 22px "Barlow Condensed";color:var(--ink);margin-left:6px}
 .warn{color:var(--bad);font-weight:600;font-size:14px}
+.sug{list-style:none;margin:4px 0 0;padding:0;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.sug:empty{display:none}
+.sug li{display:block;padding:0;border-top:1px solid var(--line)}
+.sug li:first-child{border-top:0}
+.sug button{width:100%;min-height:52px;border:0;border-radius:0;justify-content:flex-start;text-align:left;flex-direction:column;align-items:flex-start;padding:8px 12px;font-weight:600}
+.sug small{font-weight:400;color:var(--mut);font-size:14px}
+.sug .ms{padding:10px 12px;color:var(--mut);font-size:14px}
 </style>
 </head>
 <body>
@@ -84,9 +91,15 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 
   <section>
     <form id="q">
-      <label for="qi" style="margin-top:0">Novo endereço</label>
-      <div class="row" style="margin-top:4px"><input id="qi" autocomplete="off" enterkeyhint="done" placeholder="Rua Sete de Setembro 120" style="flex:3 1 200px;margin:0"><button class="y" type="submit" style="flex:1 1 90px">Pôr</button></div>
-      <p class="note">Digite ou aperte o microfone do teclado e fale. Bairro depois de um traço ajuda: <i>Rua X 10 - Centro</i>.</p>
+      <label for="qi" style="margin-top:0">Rua</label>
+      <input id="qi" autocomplete="off" enterkeyhint="next" placeholder="Comece a digitar: Antônio Risse" role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded="false">
+      <ul class="sug" id="sug" role="listbox" aria-label="Ruas encontradas"></ul>
+      <div class="row" style="margin-top:0">
+        <div style="flex:1 1 90px"><label for="qn">Número</label><input id="qn" autocomplete="off" inputmode="numeric" enterkeyhint="next" placeholder="120"></div>
+        <div style="flex:3 1 180px"><label for="qb">Bairro</label><input id="qb" autocomplete="off" enterkeyhint="done" placeholder="Coab 2"></div>
+      </div>
+      <div class="row"><button class="y" type="submit">Pôr na rota</button></div>
+      <p class="note">Toque na rua certa da lista: o bairro vem junto. Rua que não aparecer, escreva com o bairro uma vez que o programa aprende. Sem número: escreva SN.</p>
     </form>
     <details><summary>Colar uma lista inteira</summary>
       <p class="sub">Um endereço por linha (dá pra copiar do WhatsApp).</p>
@@ -195,6 +208,7 @@ async function geocode(){
         if(!g&&s.bairro){await sleep(1100);g=await nom([s.end,S.city].filter(Boolean).join(', '))}
         if(!g&&/\d/.test(s.end)){await sleep(1100);g=await nom([s.end.replace(/\d+/g,'').trim(),S.city].filter(Boolean).join(', '))}
       }catch(e){$('geo').textContent='Sem internet pra achar os endereços. Tento de novo sozinho.';busy=false;setTimeout(geocode,15000);return}
+      if(!g&&s.rlat!=null)g={lat:s.rlat,lon:s.rlon};
       if(g){s.lat=g.lat;s.lon=g.lon}else s.fail=true;
       save();render();await sleep(1100);
     }
@@ -209,7 +223,7 @@ async function cityFromGps(){
     const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=pt-BR&lat=${me.lat}&lon=${me.lon}`);
     const j=await r.json(),a=j.address||{};
     const c=a.city||a.town||a.village||a.municipality;
-    if(c){S.city=c+(a.state?' - '+a.state:'');save();render();geocode()}
+    if(c){S.city=c+(a.state?' - '+a.state:'');S.cc={lat:me.lat,lon:me.lon};save();render();geocode()}
   }catch(e){}
 }
 
@@ -310,9 +324,62 @@ function addLine(l){
   l=l.replace(/[\s,;-]+$/,'');
   if(l)S.stops.push({id:uid(),status:'pendente',end:l,bairro,nome:'',fone,obs:''});
 }
+/* sugestão de rua: primeiro as que ele já usou, depois o mapa (Photon/OpenStreetMap) */
+const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\b(rua|r\.|avenida|av\.?|travessa|tv\.?)\s+/g,'').replace(/\s+/g,' ').trim();
+if(!Array.isArray(S.ruas))S.ruas=[];
+let pick=null,sugT=null,sugN=0;
+async function center(){
+  if(me)return me;if(S.cc)return S.cc;if(!S.city)return null;
+  try{const g=await nom(S.city);if(g){S.cc=g;save()}return g}catch(e){return null}
+}
+function showSug(items,msg){
+  const u=$('sug');
+  u.innerHTML=items.map((r,i)=>`<li role="option"><button type="button" data-i="${i}">${esc(r.nome)}<small>${esc(r.bairro||'bairro não informado')}${r.meu?' · já usada':''}</small></button></li>`).join('')+(msg?`<li class="ms">${esc(msg)}</li>`:'');
+  u._items=items;$('qi').setAttribute('aria-expanded',items.length?'true':'false');
+}
+async function suggest(){
+  const v=$('qi').value.trim(),n=norm(v),my=++sugN;
+  if(n.length<3){showSug([]);return}
+  const loc=S.ruas.filter(r=>norm(r.nome).includes(n)).slice(0,4).map(r=>({...r,meu:true}));
+  showSug(loc,'Procurando no mapa...');
+  let web=[];
+  try{
+    const c=await center();if(my!==sugN)return;
+    let u='https://photon.komoot.io/api/?limit=12&q='+encodeURIComponent(v);
+    if(c)u+=`&bbox=${c.lon-.09},${c.lat-.09},${c.lon+.09},${c.lat+.09}`;
+    else if(S.city)u='https://photon.komoot.io/api/?limit=12&q='+encodeURIComponent(v+' '+S.city);
+    const j=await (await fetch(u)).json();if(my!==sugN)return;
+    web=(j.features||[]).filter(f=>f.properties.type==='street'&&f.properties.name).map(f=>{
+      const p=f.properties,b=p.district&&p.district!==p.city?p.district:(p.locality||'');
+      return {nome:p.name,bairro:b,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]}});
+  }catch(e){if(my===sugN)showSug(loc,'Sem internet: só as ruas já usadas.');return}
+  const seen=new Set(loc.map(r=>norm(r.nome)));
+  const all=[...loc,...web.filter(r=>{const k=norm(r.nome);if(seen.has(k))return false;seen.add(k);return true})].slice(0,7);
+  showSug(all,all.length?'':'Não achei no mapa. Escreva a rua e o bairro que o programa aprende.');
+}
+$('qi').addEventListener('input',()=>{pick=null;clearTimeout(sugT);sugT=setTimeout(suggest,350)});
+$('sug').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-i]');if(!b)return;
+  const r=$('sug')._items[+b.dataset.i];pick=r;
+  $('qi').value=r.nome;if(r.bairro)$('qb').value=r.bairro;
+  sugN++;showSug([]);$('qn').focus();
+});
+$('qi').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('qn').focus()}});
+$('qn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('qb').focus()}});
 $('q').addEventListener('submit',e=>{
-  e.preventDefault();const v=$('qi').value.trim();if(v.length<3)return;
-  addLine(v);$('qi').value='';$('qi').focus();save();render();geocode();toast('Parada posta');
+  e.preventDefault();
+  const rua=$('qi').value.trim(),num=$('qn').value.trim(),bairro=$('qb').value.trim();
+  if(rua.length<3){toast('Escreva a rua');$('qi').focus();return}
+  if(!num){toast('Falta o número da casa');$('qn').focus();return}
+  const st={id:uid(),status:'pendente',end:rua+', '+(/^s\/?n$/i.test(num)?'SN':num),bairro,nome:'',fone:'',obs:''};
+  if(pick&&pick.lat!=null){st.rlat=pick.lat;st.rlon=pick.lon}
+  S.stops.push(st);
+  /* aprende a rua com o bairro */
+  const k=norm(rua),old=S.ruas.find(r=>norm(r.nome)===k);
+  if(old){old.bairro=bairro||old.bairro;if(st.rlat!=null){old.lat=st.rlat;old.lon=st.rlon}}
+  else S.ruas.unshift({nome:rua,bairro,lat:st.rlat,lon:st.rlon});
+  S.ruas=S.ruas.slice(0,500);
+  pick=null;sugN++;showSug([]);$('q').reset();$('qi').focus();save();render();geocode();toast('Parada posta');
 });
 $('bAdd').addEventListener('click',()=>{
   const lines=$('bulk').value.split('\n').map(l=>l.trim()).filter(l=>l.length>3);
