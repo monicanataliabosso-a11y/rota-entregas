@@ -101,8 +101,12 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
   <section id="homeS">
     <h2>Saída da rota: sua casa</h2>
     <p class="sub" id="homeT">A rota sempre começa daqui. Fica salvo só neste celular.</p>
-    <label for="hE">Endereço da casa (rua, número, bairro)</label>
-    <input id="hE" autocomplete="street-address" placeholder="Rua, número, bairro">
+    <label for="hR">Rua</label>
+    <input id="hR" autocomplete="off" placeholder="Rua Antonio Ricci">
+    <div class="row" style="margin-top:0">
+      <div style="flex:1 1 90px"><label for="hN">Número</label><input id="hN" autocomplete="off" inputmode="numeric" placeholder="16"></div>
+      <div style="flex:3 1 180px"><label for="hB">Bairro</label><input id="hB" autocomplete="off" placeholder="Cohab"></div>
+    </div>
     <div class="row"><button class="y" type="button" id="hS">Salvar casa</button><button type="button" id="hG">Estou em casa agora: usar o GPS</button></div>
   </section>
 
@@ -586,22 +590,30 @@ let had=false;try{had=localStorage.getItem(K+'-gps')==='1'}catch(e){}
 /* casa */
 function showHome(){
   $('homeT').textContent=S.home?'Casa salva: '+S.home.txt+'. A rota sempre começa daqui.':'A rota sempre começa daqui. Fica salvo só neste celular.';
-  if(S.home&&document.activeElement!==$('hE'))$('hE').value=S.home.txt;
+  if(S.home&&S.home.r!=null){$('hR').value=S.home.r;$('hN').value=S.home.n||'';$('hB').value=S.home.b||''}
 }
 $('hS').addEventListener('click',async()=>{
-  const v=$('hE').value.trim();if(v.length<5){toast('Escreva o endereço da casa');return}
+  const r=$('hR').value.trim(),n=$('hN').value.trim(),b=$('hB').value.trim();
+  if(r.length<3){toast('Escreva a rua');$('hR').focus();return}
+  if(!n){toast('Falta o número');$('hN').focus();return}
+  const v=[r+', '+n,b].filter(Boolean).join(' - ');
   if(!S.city)S.city='São Manuel - SP';
   toast('Procurando no mapa...');
   let g=null;
-  try{g=await nom(v+', '+S.city);if(!g){await sleep(1100);g=await nom(v.replace(/,?\s*\d+.*$/,'')+', '+S.city)}}catch(e){toast('Sem internet');return}
+  try{
+    for(const q of [[r+', '+n,b],[r+' '+n],[r,b],[r]]){
+      g=await nom([...q,S.city].filter(Boolean).join(', '));if(g)break;await sleep(1100);
+    }
+  }catch(e){toast('Sem internet');return}
   if(!g){toast('Não achei no mapa. Em casa, use o botão do GPS.');return}
-  S.home={lat:g.lat,lon:g.lon,txt:v};save();showHome();render();toast('Casa salva');
+  S.home={lat:g.lat,lon:g.lon,txt:v,r,n,b};save();showHome();render();toast('Casa salva');
 });
 $('hG').addEventListener('click',()=>{
   if(!navigator.geolocation){toast('Sem GPS neste celular');return}
   toast('Pegando sua posição...');
   navigator.geolocation.getCurrentPosition(p=>{
-    S.home={lat:p.coords.latitude,lon:p.coords.longitude,txt:$('hE').value.trim()||'posição do GPS'};
+    const r=$('hR').value.trim(),n=$('hN').value.trim(),b=$('hB').value.trim();
+    S.home={lat:p.coords.latitude,lon:p.coords.longitude,txt:r?[r+(n?', '+n:''),b].filter(Boolean).join(' - '):'posição do GPS',r,n,b};
     if(!S.city)S.city='São Manuel - SP';save();showHome();render();toast('Casa salva pelo GPS');
   },()=>toast('Não consegui pegar o GPS'),{enableHighAccuracy:true,timeout:30000});
 });
