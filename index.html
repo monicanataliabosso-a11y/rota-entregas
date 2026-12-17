@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#16181d">
 <title>Rota de entregas</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eceef1,#0f1114);--panel:light-dark(#fff,#1a1d22);--ink:light-dark(#16181d,#eef0f3);--mut:light-dark(#5d6470,#9aa2ad);--line:light-dark(#d5dae0,#2b3038);--asf:#16181d;--sig:#ffc400;--ok:#1f9d55;--bad:#d93025}
@@ -72,6 +74,10 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 .sug button{width:100%;min-height:52px;border:0;border-radius:0;justify-content:flex-start;text-align:left;flex-direction:column;align-items:flex-start;padding:8px 12px;font-weight:600}
 .sug small{font-weight:400;color:var(--mut);font-size:14px}
 .sug .ms{padding:10px 12px;color:var(--mut);font-size:14px}
+#map{height:360px;border-radius:10px;border:2px solid var(--line);margin-top:8px;z-index:0}
+.pin{width:34px;height:34px;border-radius:50%;background:#16181d;color:#fff;border:3px solid #fff;display:grid;place-items:center;font:700 18px "Barlow Condensed",sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.pin.nx{background:#ffc400;color:#16181d;width:40px;height:40px;font-size:21px}
+.pin.me{width:18px;height:18px;background:#2563eb;border:3px solid #fff}
 </style>
 </head>
 <body>
@@ -123,6 +129,13 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
   </section>
 
   <section class="next" id="next"></section>
+
+  <section id="mapS" hidden>
+    <h2>Mapa da rota</h2>
+    <p class="sub">Parada 1 (amarela) é a próxima; depois 2, 3... na ordem da rota. Ponto azul é você. Toque numa parada pra ver o endereço.</p>
+    <div id="map" role="region" aria-label="Mapa com as paradas numeradas"></div>
+    <div class="row"><button class="sm" type="button" id="fit">Ver todas as paradas</button></div>
+  </section>
 
   <section>
     <h2>Ordem da rota</h2>
@@ -282,7 +295,7 @@ function render(){
   if(!tot)$('next').innerHTML=`<div class="empty"><div class="big">Comece pelos endereços</div><div class="sub">Escreva ou fale o endereço no campo acima.</div></div>`;
   else if(!nx)$('next').innerHTML=`<div class="empty"><div class="big">Rota terminada</div><div class="sub">${ok} entregues de ${tot}. Copie o resumo no fim da página.</div></div>`;
   else{
-    $('next').innerHTML=`<span class="tag">Entrega nº ${nx.num} · ${me&&nx.lat!=null?'próxima da rota':'próxima'}</span>${me&&nx._d!=null?`<span class="km">${fkm(nx._d)}</span>`:''}
+    $('next').innerHTML=`<span class="tag">${nx.lat!=null?'Parada 1 · ':''}Entrega nº ${nx.num} · ${me&&nx.lat!=null?'próxima da rota':'próxima'}</span>${me&&nx._d!=null?`<span class="km">${fkm(nx._d)}</span>`:''}
     <div class="addr">${esc(nx.end)}</div>
     <div class="sub">${esc([nx.bairro,nx.nome].filter(Boolean).join(' · '))}</div>
     ${nx.lat==null?`<div class="warn">${nx.fail?'Não achei no mapa':'Procurando no mapa...'}</div>`:''}
@@ -300,6 +313,7 @@ function render(){
   $('list').innerHTML=[...ord,...doneL].map((s,i)=>`<li class="${s.status}">
     <div class="n">${s.num}</div>
     <div>
+      ${s.status==='pendente'&&s.lat!=null?`<div class="st" style="color:var(--ink);font-weight:600">Parada ${ord.filter(x=>x.lat!=null).indexOf(s)+1} no mapa</div>`:''}
       <div class="t">${esc(s.end)}</div>
       <div class="st">${esc([s.bairro,s.nome,s.fone].filter(Boolean).join(' · '))}${s.status==='pendente'&&s._d!=null&&me?' · '+fkm(s._d):''}</div>
       ${s.status==='pendente'&&s.lat==null?`<div class="st p">${s.fail?'Não achei no mapa: confira o endereço':'Procurando no mapa...'}</div>`:''}
@@ -317,6 +331,7 @@ function render(){
     r.href='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(full(dest))+(way?'&waypoints='+encodeURIComponent(way):'');
     r.textContent=p.length>1?`Próximas ${p.length} no Maps`:'Última no Maps';r.hidden=false;
   }else r.hidden=true;
+  drawMap(ord);
   if(document.activeElement!==$('city'))$('city').value=S.city;
 }
 
@@ -535,6 +550,29 @@ $('clr').addEventListener('click',()=>$('clrAsk').classList.add('on'));
 $('clrN').addEventListener('click',()=>$('clrAsk').classList.remove('on'));
 $('clrY').addEventListener('click',()=>{S.stops=[];save();render();$('clrAsk').classList.remove('on');toast('Rota apagada')});
 $('city').addEventListener('change',e=>{S.city=e.target.value.trim();S.stops.forEach(s=>{if(s.status==='pendente'){delete s.lat;delete s.lon;delete s.fail}});save();render();geocode()});
+
+/* ===== mapa (OpenStreetMap) com paradas numeradas na ordem da rota ===== */
+let M=null,ML=null,MeM=null,lastKey='';
+function fitAll(){if(!M)return;const pts=[];ML.eachLayer(l=>l.getLatLng&&pts.push(l.getLatLng()));if(me)pts.push([me.lat,me.lon]);
+  if(pts.length===1)M.setView(pts[0],16);else if(pts.length)M.fitBounds(pts,{padding:[30,30],maxZoom:17})}
+function drawMap(ord){
+  const pts=ord.filter(s=>s.lat!=null);
+  $('mapS').hidden=!pts.length;
+  if(!pts.length||typeof L==='undefined')return;
+  if(!M){M=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(M);ML=L.layerGroup().addTo(M)}
+  ML.clearLayers();
+  const line=[];if(me)line.push([me.lat,me.lon]);
+  pts.forEach((s,i)=>{
+    line.push([s.lat,s.lon]);
+    L.marker([s.lat,s.lon],{zIndexOffset:i?0:1000,icon:L.divIcon({className:'',html:`<div class="pin${i?'':' nx'}">${i+1}</div>`,iconSize:i?[34,34]:[40,40],iconAnchor:i?[17,17]:[20,20]})})
+     .bindPopup(`<b>Parada ${i+1}</b> (entrega nº ${s.num})<br>${esc(s.end)}${s.bairro?'<br>'+esc(s.bairro):''}${s.nome?'<br>'+esc(s.nome):''}`).addTo(ML);
+  });
+  if(line.length>1)L.polyline(line,{color:'#ffc400',weight:4,opacity:.9,dashArray:'8 8'}).addTo(ML);
+  if(me){if(!MeM)MeM=L.marker([me.lat,me.lon],{zIndexOffset:2000,icon:L.divIcon({className:'',html:'<div class="pin me"></div>',iconSize:[18,18],iconAnchor:[9,9]})}).addTo(M);else MeM.setLatLng([me.lat,me.lon])}
+  const key=pts.map(s=>s.id).join();
+  if(key!==lastKey){lastKey=key;setTimeout(()=>{M.invalidateSize();fitAll()},50)}
+}
+$('fit').addEventListener('click',fitAll);
 
 render();
 let had=false;try{had=localStorage.getItem(K+'-gps')==='1'}catch(e){}
