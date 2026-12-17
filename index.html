@@ -108,6 +108,7 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
       <div style="flex:3 1 180px"><label for="hB">Bairro</label><input id="hB" autocomplete="off" placeholder="Cohab"></div>
     </div>
     <div class="row"><button class="y" type="button" id="hS">Salvar casa</button><button type="button" id="hG">Estou em casa agora: usar o GPS</button></div>
+    <div class="row"><button type="button" id="hM">Marcar a casa tocando no mapa</button></div>
   </section>
 
 
@@ -583,6 +584,18 @@ function drawMap(ord){
   if(key!==lastKey){lastKey=key;setTimeout(()=>{M.invalidateSize();fitAll()},50)}
 }
 $('fit').addEventListener('click',fitAll);
+let markHome=false;
+$('hM').addEventListener('click',()=>{
+  if(!M){toast('Mapa ainda carregando');return}
+  markHome=true;$('mapS').scrollIntoView({behavior:'smooth'});
+  toast('Aproxime o mapa e toque em cima da sua casa');
+  M.once('click',e=>{
+    if(!markHome)return;markHome=false;
+    const r=$('hR').value.trim(),n=$('hN').value.trim(),b=$('hB').value.trim();
+    S.home={lat:e.latlng.lat,lon:e.latlng.lng,txt:r?[r+(n?', '+n:''),b].filter(Boolean).join(' - '):'marcada no mapa',r,n,b};
+    if(!S.city)S.city='São Manuel - SP';lastKey='';save();showHome();render();toast('Casa salva no mapa');
+  });
+});
 $('full').addEventListener('click',()=>{const on=$('mapS').classList.toggle('mapfull');$('full').textContent=on?'Fechar tela cheia':'Mapa em tela cheia';document.body.style.overflow=on?'hidden':'';setTimeout(()=>{M&&M.invalidateSize();fitAll()},60)});
 
 render();
@@ -605,7 +618,7 @@ $('hS').addEventListener('click',async()=>{
       g=await nom([...q,S.city].filter(Boolean).join(', '));if(g)break;await sleep(1100);
     }
   }catch(e){toast('Sem internet');return}
-  if(!g){toast('Não achei no mapa. Em casa, use o botão do GPS.');return}
+  if(!g){toast('Não achei no mapa. Use o GPS (em casa) ou marque tocando no mapa.');return}
   S.home={lat:g.lat,lon:g.lon,txt:v,r,n,b};save();showHome();render();toast('Casa salva');
 });
 $('hG').addEventListener('click',()=>{
