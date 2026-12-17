@@ -79,6 +79,12 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 .mapfull #map{height:calc(100vh - 64px)!important;min-height:0;border-radius:0;margin:0;border:0}
 .mapfull h2,.mapfull .sub{display:none}
 .mapfull .row{padding:8px;margin:0}
+#mapW{position:relative}
+#aim{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;z-index:600;pointer-events:none;display:none}
+#aim.on{display:block}
+#aim:before,#aim:after{content:'';position:absolute;background:#d93025}
+#aim:before{left:20px;top:0;width:4px;height:44px}#aim:after{top:20px;left:0;height:4px;width:44px}
+#aimBar{display:none}#aimBar.on{display:flex}
 .pin{width:34px;height:34px;border-radius:50%;background:#16181d;color:#fff;border:3px solid #fff;display:grid;place-items:center;font:700 18px "Barlow Condensed",sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .pin.nx{background:#ffc400;color:#16181d;width:40px;height:40px;font-size:21px}
 .pin.me{width:18px;height:18px;background:#2563eb;border:3px solid #fff}
@@ -95,7 +101,8 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
   <section id="mapS" hidden>
     <h2>Mapa da rota</h2>
     <p class="sub">Parada 1 (amarela) é a próxima; depois 2, 3... na ordem da rota. Casinha verde é a saída. Use dois dedos pra aproximar. Toque numa parada pra ver o endereço.</p>
-    <div id="map" role="region" aria-label="Mapa com as paradas numeradas"></div>
+    <div id="mapW"><div id="map" role="region" aria-label="Mapa com as paradas numeradas"></div><div id="aim"></div></div>
+    <div class="row" id="aimBar"><span style="flex-basis:100%;font-weight:600">Arraste o mapa até a cruz vermelha ficar em cima da sua casa. Use dois dedos pra aproximar.</span><button class="ok" type="button" id="aimOk">Salvar a casa aqui</button><button type="button" id="aimNo">Cancelar</button></div>
     <div class="row"><button class="y" type="button" id="full">Mapa em tela cheia</button><button type="button" id="fit">Ver todas as paradas</button></div>
   </section>
   <section id="homeS">
@@ -584,17 +591,17 @@ function drawMap(ord){
   if(key!==lastKey){lastKey=key;setTimeout(()=>{M.invalidateSize();fitAll()},50)}
 }
 $('fit').addEventListener('click',fitAll);
-let markHome=false;
+function aim(on){$('aim').classList.toggle('on',on);$('aimBar').classList.toggle('on',on)}
 $('hM').addEventListener('click',()=>{
   if(!M){toast('Mapa ainda carregando');return}
-  markHome=true;$('mapS').scrollIntoView({behavior:'smooth'});
-  toast('Aproxime o mapa e toque em cima da sua casa');
-  M.once('click',e=>{
-    if(!markHome)return;markHome=false;
-    const r=$('hR').value.trim(),n=$('hN').value.trim(),b=$('hB').value.trim();
-    S.home={lat:e.latlng.lat,lon:e.latlng.lng,txt:r?[r+(n?', '+n:''),b].filter(Boolean).join(' - '):'marcada no mapa',r,n,b};
-    if(!S.city)S.city='São Manuel - SP';lastKey='';save();showHome();render();toast('Casa salva no mapa');
-  });
+  aim(true);$('mapS').scrollIntoView({behavior:'smooth'});
+  if(S.home)M.setView([S.home.lat,S.home.lon],17);else M.setView([-22.7311,-48.5706],15);
+});
+$('aimNo').addEventListener('click',()=>aim(false));
+$('aimOk').addEventListener('click',()=>{
+  const c=M.getCenter(),r=$('hR').value.trim(),n=$('hN').value.trim(),b=$('hB').value.trim();
+  S.home={lat:c.lat,lon:c.lng,txt:r?[r+(n?', '+n:''),b].filter(Boolean).join(' - '):'marcada no mapa',r,n,b};
+  if(!S.city)S.city='São Manuel - SP';aim(false);lastKey='';save();showHome();render();toast('Casa salva');
 });
 $('full').addEventListener('click',()=>{const on=$('mapS').classList.toggle('mapfull');$('full').textContent=on?'Fechar tela cheia':'Mapa em tela cheia';document.body.style.overflow=on?'hidden':'';setTimeout(()=>{M&&M.invalidateSize();fitAll()},60)});
 
