@@ -89,10 +89,15 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
   <h1>Rota de entregas</h1>
   <div class="prog"><span id="pt">Nenhuma parada ainda</span><b id="pn"></b></div>
   <div class="bar"><i id="pb"></i></div>
-  <div class="gps"><span class="dot" id="gd"></span><span id="gt">GPS desligado</span></div>
 </div></header>
 
 <main class="w">
+  <section id="mapS" hidden>
+    <h2>Mapa da rota</h2>
+    <p class="sub">Parada 1 (amarela) é a próxima; depois 2, 3... na ordem da rota. Casinha verde é a saída. Use dois dedos pra aproximar. Toque numa parada pra ver o endereço.</p>
+    <div id="map" role="region" aria-label="Mapa com as paradas numeradas"></div>
+    <div class="row"><button class="y" type="button" id="full">Mapa em tela cheia</button><button type="button" id="fit">Ver todas as paradas</button></div>
+  </section>
   <section id="homeS">
     <h2>Saída da rota: sua casa</h2>
     <p class="sub" id="homeT">A rota sempre começa daqui. Fica salvo só neste celular.</p>
@@ -101,11 +106,6 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
     <div class="row"><button class="y" type="button" id="hS">Salvar casa</button><button type="button" id="hG">Estou em casa agora: usar o GPS</button></div>
   </section>
 
-  <section id="gpsS">
-    <h2 style="font-size:20px">GPS (opcional)</h2>
-    <p class="sub">Não precisa: a rota sai da sua casa. Ligue só se quiser ver o ponto azul de onde você está no mapa.</p>
-    <div class="row"><button class="y" id="gOn">Ligar GPS</button></div>
-  </section>
 
   <section>
     <h2>Foto da etiqueta</h2>
@@ -142,12 +142,6 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 
   <section class="next" id="next"></section>
 
-  <section id="mapS" hidden>
-    <h2>Mapa da rota</h2>
-    <p class="sub">Parada 1 (amarela) é a próxima; depois 2, 3... na ordem da rota. Casinha verde é a saída. Ponto azul é você (se o GPS estiver ligado). Use dois dedos pra aproximar. Toque numa parada pra ver o endereço.</p>
-    <div id="map" role="region" aria-label="Mapa com as paradas numeradas"></div>
-    <div class="row"><button class="y" type="button" id="full">Mapa em tela cheia</button><button type="button" id="fit">Ver todas as paradas</button></div>
-  </section>
 
   <section>
     <h2>Ordem da rota</h2>
@@ -296,7 +290,6 @@ function gpsOn(){
     $('gpsS').hidden=!!S.home;
   },{enableHighAccuracy:true,maximumAge:10000,timeout:30000});
 }
-$('gOn').addEventListener('click',gpsOn);
 
 function render(){
   const tot=S.stops.length,done=S.stops.filter(s=>s.status!=='pendente').length,ok=S.stops.filter(s=>s.status==='entregue').length;
@@ -594,7 +587,6 @@ let had=false;try{had=localStorage.getItem(K+'-gps')==='1'}catch(e){}
 function showHome(){
   $('homeT').textContent=S.home?'Casa salva: '+S.home.txt+'. A rota sempre começa daqui.':'A rota sempre começa daqui. Fica salvo só neste celular.';
   if(S.home&&document.activeElement!==$('hE'))$('hE').value=S.home.txt;
-  if(S.home&&!me)$('gpsS').hidden=false;
 }
 $('hS').addEventListener('click',async()=>{
   const v=$('hE').value.trim();if(v.length<5){toast('Escreva o endereço da casa');return}
@@ -615,7 +607,7 @@ $('hG').addEventListener('click',()=>{
 });
 if(!S.city){S.city='São Manuel - SP';save();render()}
 showHome();
-if(had)gpsOn();
+try{localStorage.removeItem(K+'-gps')}catch(e){}
 geocode();
 }
 </script>
