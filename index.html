@@ -74,7 +74,11 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 .sug button{width:100%;min-height:52px;border:0;border-radius:0;justify-content:flex-start;text-align:left;flex-direction:column;align-items:flex-start;padding:8px 12px;font-weight:600}
 .sug small{font-weight:400;color:var(--mut);font-size:14px}
 .sug .ms{padding:10px 12px;color:var(--mut);font-size:14px}
-#map{height:360px;border-radius:10px;border:2px solid var(--line);margin-top:8px;z-index:0}
+#map{height:68vh;min-height:420px;border-radius:10px;border:2px solid var(--line);margin-top:8px;z-index:0}
+.mapfull{position:fixed!important;inset:0;z-index:50;margin:0!important;border-radius:0!important;padding:0!important;border:0!important}
+.mapfull #map{height:calc(100vh - 64px)!important;min-height:0;border-radius:0;margin:0;border:0}
+.mapfull h2,.mapfull .sub{display:none}
+.mapfull .row{padding:8px;margin:0}
 .pin{width:34px;height:34px;border-radius:50%;background:#16181d;color:#fff;border:3px solid #fff;display:grid;place-items:center;font:700 18px "Barlow Condensed",sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .pin.nx{background:#ffc400;color:#16181d;width:40px;height:40px;font-size:21px}
 .pin.me{width:18px;height:18px;background:#2563eb;border:3px solid #fff}
@@ -89,9 +93,17 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 </div></header>
 
 <main class="w">
+  <section id="homeS">
+    <h2>Saída da rota: sua casa</h2>
+    <p class="sub" id="homeT">A rota sempre começa daqui. Fica salvo só neste celular.</p>
+    <label for="hE">Endereço da casa (rua, número, bairro)</label>
+    <input id="hE" autocomplete="street-address" placeholder="Rua, número, bairro">
+    <div class="row"><button class="y" type="button" id="hS">Salvar casa</button><button type="button" id="hG">Estou em casa agora: usar o GPS</button></div>
+  </section>
+
   <section id="gpsS">
-    <h2>Ligar o GPS</h2>
-    <p class="sub">O programa usa a localização pra escolher sempre a entrega mais perto de onde você está.</p>
+    <h2 style="font-size:20px">GPS (opcional)</h2>
+    <p class="sub">Não precisa: a rota sai da sua casa. Ligue só se quiser ver o ponto azul de onde você está no mapa.</p>
     <div class="row"><button class="y" id="gOn">Ligar GPS</button></div>
   </section>
 
@@ -132,14 +144,14 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 
   <section id="mapS" hidden>
     <h2>Mapa da rota</h2>
-    <p class="sub">Parada 1 (amarela) é a próxima; depois 2, 3... na ordem da rota. Ponto azul é você. Toque numa parada pra ver o endereço.</p>
+    <p class="sub">Parada 1 (amarela) é a próxima; depois 2, 3... na ordem da rota. Casinha verde é a saída. Ponto azul é você (se o GPS estiver ligado). Use dois dedos pra aproximar. Toque numa parada pra ver o endereço.</p>
     <div id="map" role="region" aria-label="Mapa com as paradas numeradas"></div>
-    <div class="row"><button class="sm" type="button" id="fit">Ver todas as paradas</button></div>
+    <div class="row"><button class="y" type="button" id="full">Mapa em tela cheia</button><button type="button" id="fit">Ver todas as paradas</button></div>
   </section>
 
   <section>
     <h2>Ordem da rota</h2>
-    <p class="sub">O programa monta a rota inteira mais curta, a partir de onde você está. O número é o da entrega (na ordem em que foi posta).</p>
+    <p class="sub">O programa monta a rota inteira mais curta, saindo da sua casa. O número é o da entrega (na ordem em que foi posta).</p>
     <ol id="list"></ol>
     <div class="row"><a class="b dk" id="route" href="#" target="_blank" rel="noopener">Rota no Maps</a></div>
   </section>
@@ -168,7 +180,7 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
       <button class="no" id="clr">Começar rota nova</button>
     </div>
     <div class="ask" id="clrAsk"><div class="row" style="width:100%"><span style="flex-basis:100%;font-weight:600">Apagar todas as paradas?</span><button class="no" id="clrY">Sim, apagar</button><button id="clrN">Não</button></div></div>
-    <label for="city">Cidade (o GPS preenche sozinho)</label>
+    <label for="city">Cidade das entregas</label>
     <input id="city" autocomplete="off">
     <p class="note">As paradas ficam salvas só neste celular. Os endereços são localizados pelo mapa gratuito OpenStreetMap.</p>
   </section>
@@ -205,7 +217,7 @@ const fkm=k=>k<1?Math.round(k*1000/10)*10+' m':k.toFixed(1).replace('.',',')+' k
 function order(){
   const p=S.stops.filter(s=>s.status==='pendente');
   const geo=p.filter(s=>s.lat!=null),nogeo=p.filter(s=>s.lat==null);
-  let cur=me,out=[];
+  const ini=S.home||me;let cur=ini,out=[];
   if(!cur&&geo.length)cur=geo[0];
   const left=geo.slice();
   while(left.length){
@@ -214,7 +226,7 @@ function order(){
     const s=left.splice(bi,1)[0];out.push(s);cur=s;
   }
   /* melhora a rota inteira (2-opt): desfaz cruzamentos e idas e vindas */
-  const st=me||out[0];
+  const st=ini||out[0];
   if(st&&out.length>3){
     const P=[st,...out],n=P.length;let imp=true,guard=0;
     while(imp&&guard++<50){imp=false;
@@ -225,7 +237,7 @@ function order(){
       }}
     out.splice(0,out.length,...P.slice(1));
   }
-  let prev=me;out.forEach(s=>{s._d=prev?dist(prev,s):null;prev=s});
+  let prev=ini;out.forEach(s=>{s._d=prev?dist(prev,s):null;prev=s});
   return [...out,...nogeo];
 }
 
@@ -281,7 +293,7 @@ function gpsOn(){
   },e=>{
     $('gd').className='dot err';
     $('gt').textContent=e.code===1?'GPS bloqueado: libere a localização pra este site':'Sem sinal de GPS';
-    $('gpsS').hidden=false;
+    $('gpsS').hidden=!!S.home;
   },{enableHighAccuracy:true,maximumAge:10000,timeout:30000});
 }
 $('gOn').addEventListener('click',gpsOn);
@@ -554,14 +566,15 @@ $('city').addEventListener('change',e=>{S.city=e.target.value.trim();S.stops.for
 /* ===== mapa (OpenStreetMap) com paradas numeradas na ordem da rota ===== */
 let M=null,ML=null,MeM=null,lastKey='';
 function fitAll(){if(!M)return;const pts=[];ML.eachLayer(l=>l.getLatLng&&pts.push(l.getLatLng()));if(me)pts.push([me.lat,me.lon]);
-  if(pts.length===1)M.setView(pts[0],16);else if(pts.length)M.fitBounds(pts,{padding:[30,30],maxZoom:17})}
+  if(pts.length===1)M.setView(pts[0],15);else if(pts.length)M.fitBounds(pts,{padding:[30,30],maxZoom:17});else M.setView([-22.7311,-48.5706],14)}
 function drawMap(ord){
   const pts=ord.filter(s=>s.lat!=null);
-  $('mapS').hidden=!pts.length;
-  if(!pts.length||typeof L==='undefined')return;
+  $('mapS').hidden=false;
+  if(typeof L==='undefined')return;
   if(!M){M=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(M);ML=L.layerGroup().addTo(M)}
   ML.clearLayers();
-  const line=[];if(me)line.push([me.lat,me.lon]);
+  const line=[];if(S.home)line.push([S.home.lat,S.home.lon]);else if(me)line.push([me.lat,me.lon]);
+  if(S.home)L.marker([S.home.lat,S.home.lon],{zIndexOffset:1500,icon:L.divIcon({className:'',html:'<div class="pin" style="background:#1f9d55">⌂</div>',iconSize:[34,34],iconAnchor:[17,17]})}).bindPopup('<b>Casa</b> (saída da rota)').addTo(ML);
   pts.forEach((s,i)=>{
     line.push([s.lat,s.lon]);
     L.marker([s.lat,s.lon],{zIndexOffset:i?0:1000,icon:L.divIcon({className:'',html:`<div class="pin${i?'':' nx'}">${i+1}</div>`,iconSize:i?[34,34]:[40,40],iconAnchor:i?[17,17]:[20,20]})})
@@ -569,13 +582,39 @@ function drawMap(ord){
   });
   if(line.length>1)L.polyline(line,{color:'#ffc400',weight:4,opacity:.9,dashArray:'8 8'}).addTo(ML);
   if(me){if(!MeM)MeM=L.marker([me.lat,me.lon],{zIndexOffset:2000,icon:L.divIcon({className:'',html:'<div class="pin me"></div>',iconSize:[18,18],iconAnchor:[9,9]})}).addTo(M);else MeM.setLatLng([me.lat,me.lon])}
-  const key=pts.map(s=>s.id).join();
+  const key=(S.home?'h':'')+pts.map(s=>s.id).join();
   if(key!==lastKey){lastKey=key;setTimeout(()=>{M.invalidateSize();fitAll()},50)}
 }
 $('fit').addEventListener('click',fitAll);
+$('full').addEventListener('click',()=>{const on=$('mapS').classList.toggle('mapfull');$('full').textContent=on?'Fechar tela cheia':'Mapa em tela cheia';document.body.style.overflow=on?'hidden':'';setTimeout(()=>{M&&M.invalidateSize();fitAll()},60)});
 
 render();
 let had=false;try{had=localStorage.getItem(K+'-gps')==='1'}catch(e){}
+/* casa */
+function showHome(){
+  $('homeT').textContent=S.home?'Casa salva: '+S.home.txt+'. A rota sempre começa daqui.':'A rota sempre começa daqui. Fica salvo só neste celular.';
+  if(S.home&&document.activeElement!==$('hE'))$('hE').value=S.home.txt;
+  if(S.home&&!me)$('gpsS').hidden=false;
+}
+$('hS').addEventListener('click',async()=>{
+  const v=$('hE').value.trim();if(v.length<5){toast('Escreva o endereço da casa');return}
+  if(!S.city)S.city='São Manuel - SP';
+  toast('Procurando no mapa...');
+  let g=null;
+  try{g=await nom(v+', '+S.city);if(!g){await sleep(1100);g=await nom(v.replace(/,?\s*\d+.*$/,'')+', '+S.city)}}catch(e){toast('Sem internet');return}
+  if(!g){toast('Não achei no mapa. Em casa, use o botão do GPS.');return}
+  S.home={lat:g.lat,lon:g.lon,txt:v};save();showHome();render();toast('Casa salva');
+});
+$('hG').addEventListener('click',()=>{
+  if(!navigator.geolocation){toast('Sem GPS neste celular');return}
+  toast('Pegando sua posição...');
+  navigator.geolocation.getCurrentPosition(p=>{
+    S.home={lat:p.coords.latitude,lon:p.coords.longitude,txt:$('hE').value.trim()||'posição do GPS'};
+    if(!S.city)S.city='São Manuel - SP';save();showHome();render();toast('Casa salva pelo GPS');
+  },()=>toast('Não consegui pegar o GPS'),{enableHighAccuracy:true,timeout:30000});
+});
+if(!S.city){S.city='São Manuel - SP';save();render()}
+showHome();
 if(had)gpsOn();
 geocode();
 }
