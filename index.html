@@ -90,6 +90,19 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
   </section>
 
   <section>
+    <h2>Foto da etiqueta</h2>
+    <p class="sub">Tire foto da etiqueta em pé, de perto e com luz. O programa lê o endereço; você confere e põe na rota.</p>
+    <div class="row">
+      <button class="y" type="button" id="camB">Tirar foto da etiqueta</button>
+      <button type="button" id="galB">Escolher fotos da galeria</button>
+    </div>
+    <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+    <input type="file" id="gal" accept="image/*" multiple hidden>
+    <p class="note" id="ocrMsg" role="status"></p>
+    <div id="ocr"></div>
+  </section>
+
+  <section>
     <form id="q">
       <label for="qi" style="margin-top:0">Rua</label>
       <input id="qi" autocomplete="off" enterkeyhint="next" placeholder="Comece a digitar: Antônio Risse" role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded="false">
@@ -387,6 +400,114 @@ $('bAdd').addEventListener('click',()=>{
   const lines=$('bulk').value.split('\n').map(l=>l.trim()).filter(l=>l.length>3);
   lines.forEach(addLine);$('bulk').value='';save();render();geocode();toast(lines.length+' paradas postas');
 });
+
+/* ===== foto da etiqueta: lê o texto (Tesseract, no próprio celular) e acha o endereço ===== */
+let tess=null,ocrQ=[],ocrRun=false;
+function loadTess(){
+  if(tess)return tess;
+  tess=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.onload=async()=>{try{ok(await Tesseract.createWorker('por'))}catch(e){no(e)}};s.onerror=no;document.head.appendChild(s)});
+  tess.catch(()=>{tess=null});return tess;
+}
+async function prep(file,rot){
+  const bm=await createImageBitmap(file);
+  const sc=Math.min(1,2000/Math.max(bm.width,bm.height)),w=Math.round(bm.width*sc),h=Math.round(bm.height*sc);
+  const c=document.createElement('canvas'),x=c.getContext('2d');
+  if(rot%180){c.width=h;c.height=w}else{c.width=w;c.height=h}
+  x.translate(c.width/2,c.height/2);x.rotate(rot*Math.PI/180);x.filter='grayscale(1) contrast(1.4)';
+  x.drawImage(bm,-w/2,-h/2,w,h);return c;
+}
+const RUA=/\b(rua|r\.|av\.?|avenida|travessa|tv\.?|alameda|al\.|estrada|est\.|rodovia|rod\.|pra[cç]a|p[cç]a\.?|largo|viela)\s+\S/i;
+function parseLabel(raw){
+  let t=raw.replace(/[|]/g,' ').replace(/[ \t]+/g,' ');
+  const lo=t.toLowerCase(),di=lo.search(/destinat[aá]rio|entregar para|entregar a\b|para:/),ri=lo.search(/remetente/);
+  if(di>=0)t=ri>di?t.slice(di,ri):t.slice(di);
+  else if(ri>=0){const rest=t.slice(0,ri);if(RUA.test(rest))t=rest}
+  const lines=t.split('\n').map(l=>l.trim()).filter(Boolean);
+  const r={rua:'',num:'',bairro:'',nome:'',fone:'',cep:''};
+  const cm=t.match(/\b(\d{2})\.?(\d{3})\s?-\s?(\d{3})\b/)||t.match(/\b(\d{2})(\d{3})(\d{3})\b/);
+  if(cm)r.cep=cm[1]+cm[2]+cm[3];
+  const fm=t.match(/(\+?55\s?)?\(?\d{2}\)?\s?9\s?\d{4}[-\s]?\d{4}/);if(fm)r.fone=fm[0].trim();
+  const li=lines.findIndex(l=>RUA.test(l));
+  if(li>=0){
+    let l=lines[li].slice(lines[li].search(RUA));
+    /* pode vir tudo numa linha: Rua X, 123, Bairro, Cidade */
+    const parts=l.split(/\s*,\s*|\s+-\s+/).filter(Boolean);
+    r.rua=parts[0];
+    let rest=parts.slice(1);
+    const nm=r.rua.match(/^(.*?)\s+(?:n[º°o.]*\s*)?(\d{1,5}|s\/?n)$/i);
+    if(nm){r.rua=nm[1];r.num=nm[2]}
+    else if(rest.length){const n=rest[0].match(/^(?:n[º°o.]*\s*)?(\d{1,5}|s\/?n)\b/i);if(n){r.num=n[1];rest=rest.slice(1)}}
+    rest=rest.filter(p=>!/^(casa|apto?|ap\b|apartamento|bloco|fundos|frente|sala|lote|quadra|qd|lt|comp)/i.test(p)&&!/\d{5}/.test(p)&&!/\b(sp|s[aã]o paulo)\b/i.test(p));
+    if(rest[0])r.bairro=rest[0];
+    else{const nx=lines[li+1]||'';if(nx&&!/\d{5}|\b(sp|cep)\b/i.test(nx))r.bairro=nx.split(/\s*,\s*|\s+-\s+/)[0]}
+  }
+  const bm=t.match(/bairro[:\s]+([^\n,]+)/i);if(bm)r.bairro=bm[1].trim();
+  r.bairro=r.bairro.replace(/^bairro[:\s]*/i,'');
+  /* nome: linha logo depois de "destinatário" */
+  const ni=lines.findIndex(l=>/destinat[aá]rio|entregar para|para:/i.test(l));
+  if(ni>=0){let n=lines[ni].replace(/.*(destinat[aá]rio|entregar para|para)\s*:?\s*/i,'');if(n.length<3)n=lines[ni+1]||'';if(!RUA.test(n)&&!/\d{4}/.test(n))r.nome=n}
+  if(/^s\/?n$/i.test(r.num))r.num='SN';
+  return r;
+}
+async function viacep(cep){
+  try{const j=await (await fetch('https://viacep.com.br/ws/'+cep+'/json/')).json();return j.erro?null:j}catch(e){return null}
+}
+function addOcrCard(file,r,raw){
+  const d=document.createElement('div');d.className='oc';
+  const url=URL.createObjectURL(file);
+  d.innerHTML=`<img src="${url}" alt="Foto da etiqueta" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;background:#000;margin-top:12px">
+   ${!r.rua?'<div class="warn">Não achei a rua na foto. Escreva abaixo ou tire outra foto mais perto.</div>':''}
+   <label>Rua</label><input data-k="rua" value="${esc(r.rua)}">
+   <div class="row" style="margin-top:0"><div style="flex:1 1 90px"><label>Número</label><input data-k="num" inputmode="numeric" value="${esc(r.num)}"></div>
+   <div style="flex:3 1 180px"><label>Bairro</label><input data-k="bairro" value="${esc(r.bairro)}"></div></div>
+   <label>Nome</label><input data-k="nome" value="${esc(r.nome)}">
+   <label>Telefone</label><input data-k="fone" inputmode="tel" value="${esc(r.fone)}">
+   <details><summary>Ver o texto que o programa leu</summary><p class="note" style="white-space:pre-wrap">${esc(raw)}</p></details>
+   <div class="row"><button class="y" data-o="add">Conferi: pôr na rota</button><button data-o="x">Descartar</button></div>`;
+  d._url=url;$('ocr').appendChild(d);
+}
+$('ocr').addEventListener('click',e=>{
+  const b=e.target.closest('[data-o]');if(!b)return;
+  const d=b.closest('.oc'),v={};d.querySelectorAll('input[data-k]').forEach(i=>v[i.dataset.k]=i.value.trim());
+  if(b.dataset.o==='add'){
+    if(v.rua.length<3){toast('Escreva a rua');d.querySelector('[data-k=rua]').focus();return}
+    if(!v.num){toast('Falta o número (SN se não tiver)');d.querySelector('[data-k=num]').focus();return}
+    const st={id:uid(),num:nextNum(),status:'pendente',end:v.rua+', '+(/^s\/?n$/i.test(v.num)?'SN':v.num),bairro:v.bairro,nome:v.nome,fone:v.fone,obs:''};
+    S.stops.push(st);
+    const k=norm(v.rua);if(v.bairro&&!S.ruas.find(x=>norm(x.nome)===k)){S.ruas.unshift({nome:v.rua,bairro:v.bairro});S.ruas=S.ruas.slice(0,500)}
+    save();render();geocode();toast('Entrega nº '+st.num+' posta');
+  }
+  URL.revokeObjectURL(d._url);d.remove();
+});
+async function runOcr(){
+  if(ocrRun)return;ocrRun=true;
+  try{
+    while(ocrQ.length){
+      const f=ocrQ.shift();
+      $('ocrMsg').textContent='Lendo a etiqueta'+(ocrQ.length?' (faltam '+(ocrQ.length+1)+')':'')+'... a 1ª vez demora um pouco.';
+      let w;try{w=await loadTess()}catch(e){$('ocrMsg').textContent='Sem internet pra carregar o leitor de fotos. Tente de novo.';ocrQ=[];break}
+      let best=null,bestRaw='';
+      for(const rot of [0,90,270]){
+        const {data}=await w.recognize(await prep(f,rot));
+        const r=parseLabel(data.text);
+        if(!best||(r.rua&&!best.rua)||(r.cep&&!best.cep&&!best.rua)){best=r;bestRaw=data.text}
+        if(r.rua)break;
+      }
+      if(best.cep){const c=await viacep(best.cep);
+        if(c){if(c.logradouro&&!best.rua)best.rua=c.logradouro;if(c.bairro&&!best.bairro)best.bairro=c.bairro;
+          if(!S.city&&c.localidade){S.city=c.localidade+' - '+c.uf;save()}}}
+      addOcrCard(f,best,bestRaw);
+    }
+    if(!ocrQ.length)$('ocrMsg').textContent=$('ocr').children.length?'Confira cada endereço abaixo e aperte "Conferi".':'';
+  }catch(e){$('ocrMsg').textContent='Não consegui ler essa foto. Tente outra, mais perto e com luz.'}
+  finally{ocrRun=false;if(ocrQ.length)runOcr()}
+}
+function takeFiles(inp){ocrQ.push(...inp.files);inp.value='';runOcr()}
+$('camB').addEventListener('click',()=>$('cam').click());
+$('galB').addEventListener('click',()=>$('gal').click());
+$('cam').addEventListener('change',e=>takeFiles(e.target));
+$('gal').addEventListener('change',e=>takeFiles(e.target));
 
 $('copy').addEventListener('click',async()=>{
   const d=new Date(),dt=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');
