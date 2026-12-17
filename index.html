@@ -126,7 +126,7 @@ h1{font-size:30px}
     <div id="mapW"><div id="map" role="region" aria-label="Mapa com as paradas numeradas"></div><div id="aim"></div>
       <div class="legend"><span><i class="lg nx"></i>Próxima</span><span><i class="lg"></i>Depois</span><span><i class="lg hm">⌂</i>Casa</span></div>
     </div>
-    <div class="row" id="aimBar"><span style="flex-basis:100%;font-weight:600">Arraste o mapa até a cruz vermelha ficar em cima da sua casa. Dois dedos aproximam.</span><button class="ok" type="button" id="aimOk">Salvar a casa aqui</button><button type="button" id="aimNo">Cancelar</button></div>
+    <div class="row" id="aimBar"><span style="flex-basis:100%;font-weight:600" id="aimTx">Arraste o mapa até a cruz vermelha ficar em cima da sua casa. Dois dedos aproximam.</span><button class="ok" type="button" id="aimOk">Salvar aqui</button><button type="button" id="aimNo">Cancelar</button></div>
     <div class="row mb"><button class="y" type="button" id="full">Tela cheia</button><button type="button" id="fit">Ver todas</button></div>
   </section>
 
@@ -180,6 +180,7 @@ h1{font-size:30px}
 
   <section>
     <h2>Ordem da rota</h2>
+    <div class="row" style="margin:0 0 10px"><button class="ok" type="button" id="share">Mandar rota pro Vanderson (WhatsApp)</button></div>
     <p class="sub">A rota mais curta saindo da sua casa. O número no círculo é o da entrega.</p>
     <ol id="list"></ol>
     <div class="row"><a class="b dk" id="route" href="#" target="_blank" rel="noopener">Rota no Google Maps</a></div>
@@ -292,7 +293,8 @@ async function geocode(){
         if(!g&&/\d/.test(s.end)){await sleep(1100);g=await nom([s.end.replace(/\d+/g,'').trim(),S.city].filter(Boolean).join(', '))}
       }catch(e){$('geo').textContent='Sem internet pra achar os endereços. Tento de novo sozinho.';busy=false;setTimeout(geocode,15000);return}
       if(!g&&s.rlat!=null)g={lat:s.rlat,lon:s.rlon};
-      if(g){s.lat=g.lat;s.lon=g.lon}else s.fail=true;
+      if(!g){const k=norm(s.end.split(',')[0]),o=(S.ruas||[]).find(x=>norm(x.nome)===k&&x.lat!=null);if(o)g={lat:o.lat,lon:o.lon,aprox:1}}
+      if(g){s.lat=g.lat;s.lon=g.lon;if(g.aprox)s.aprox=1}else s.fail=true;
       save();render();await sleep(1100);
     }
     const f=S.stops.filter(x=>x.fail&&x.status==='pendente').length;
@@ -357,11 +359,12 @@ function render(){
       ${s.status==='pendente'&&s.lat!=null?`<div class="st" style="color:var(--ink);font-weight:600">Parada ${ord.filter(x=>x.lat!=null).indexOf(s)+1} no mapa</div>`:''}
       <div class="t">${esc(s.end)}</div>
       <div class="st">${esc([s.bairro,s.nome,s.fone].filter(Boolean).join(' · '))}${s.status==='pendente'&&s._d!=null&&me?' · '+fkm(s._d):''}</div>
-      ${s.status==='pendente'&&s.lat==null?`<div class="st p">${s.fail?'Não achei no mapa: confira o endereço':'Procurando no mapa...'}</div>`:''}
+      ${s.status==='pendente'&&s.lat==null?`<div class="st p">${s.fail?'Não achei no mapa: aperte Marcar no mapa':'Procurando no mapa...'}</div>`:''}
       ${s.status==='entregue'?`<div class="st">Entregue às ${esc(s.hora)}</div>`:''}
       ${s.status==='problema'?`<div class="st p">${esc(s.motivo)} · ${esc(s.hora)}</div>`:''}
       <div class="row">
         <a class="b sm" href="${esc(gm(s))}" target="_blank" rel="noopener">Mapa</a>
+        ${s.status==='pendente'?`<button class="sm${s.fail?' y':''}" data-a="mk" data-id="${s.id}">Marcar no mapa</button>`:''}
         <button class="sm" data-a="ed" data-id="${s.id}">Editar</button>
         ${s.status!=='pendente'?`<button class="sm" data-a="re" data-id="${s.id}">Desfazer</button>`:`<button class="sm" data-a="del" data-id="${s.id}">Tirar</button>`}
       </div>
@@ -385,6 +388,7 @@ document.body.addEventListener('click',e=>{
   else if(a==='mot'){s.status='problema';s.motivo=b.dataset.m;s.hora=hora();toast('Anotado: '+s.motivo)}
   else if(a==='re'){s.status='pendente';delete s.motivo;delete s.hora}
   else if(a==='del'){S.stops=S.stops.filter(x=>x!==s);toast('Parada tirada')}
+  else if(a==='mk'){aimFor(s);return}
   else if(a==='ed'){editId=s.id;$('fe').value=s.end;$('fb').value=s.bairro||'';$('fn').value=s.nome||'';$('ff').value=s.fone||'';$('fo').value=s.obs||'';$('edS').hidden=false;$('edS').scrollIntoView({behavior:'smooth'});return}
   save();render();
   if(a==='ok'||a==='mot')scrollTo({top:0,behavior:'smooth'});
@@ -615,14 +619,27 @@ function drawMap(ord){
   if(key!==lastKey){lastKey=key;setTimeout(()=>{M.invalidateSize();fitAll()},50)}
 }
 $('fit').addEventListener('click',fitAll);
-function aim(on){$('aim').classList.toggle('on',on);$('aimBar').classList.toggle('on',on)}
+let aimStop=null;
+function aim(on){$('aim').classList.toggle('on',on);$('aimBar').classList.toggle('on',on);if(!on)aimStop=null}
+function aimFor(s){
+  if(!M){toast('Mapa ainda carregando');return}
+  aimStop=s;$('aimTx').textContent='Entrega nº '+s.num+' ('+s.end+'): arraste o mapa até a cruz vermelha ficar em cima da casa do cliente.';
+  aim(true);aimStop=s;$('mapS').scrollIntoView({behavior:'smooth'});
+  const c=s.lat!=null?s:(S.home||{lat:-22.7311,lon:-48.5706});M.setView([c.lat,c.lon],16);
+}
 $('hM').addEventListener('click',()=>{
   if(!M){toast('Mapa ainda carregando');return}
+  aimStop=null;  $('aimTx').textContent='Arraste o mapa até a cruz vermelha ficar em cima da sua casa. Dois dedos aproximam.';
   aim(true);$('mapS').scrollIntoView({behavior:'smooth'});
   if(S.home)M.setView([S.home.lat,S.home.lon],17);else M.setView([-22.7311,-48.5706],15);
 });
 $('aimNo').addEventListener('click',()=>aim(false));
 $('aimOk').addEventListener('click',()=>{
+  if(aimStop){const s=aimStop,c=M.getCenter();s.lat=c.lat;s.lon=c.lng;delete s.fail;
+    /* aprende onde fica a rua */
+    const rua=s.end.split(',')[0].trim(),k=norm(rua),o=S.ruas.find(x=>norm(x.nome)===k);
+    if(o){o.lat=c.lat;o.lon=c.lng;if(s.bairro)o.bairro=s.bairro}else S.ruas.unshift({nome:rua,bairro:s.bairro,lat:c.lat,lon:c.lng});
+    aim(false);lastKey='';save();render();geocode();toast('Entrega nº '+s.num+' marcada');return}
   const c=M.getCenter(),r=$('hR').value.trim(),n=$('hN').value.trim(),b=$('hB').value.trim();
   S.home={lat:c.lat,lon:c.lng,txt:r?[r+(n?', '+n:''),b].filter(Boolean).join(' - '):'marcada no mapa',r,n,b};
   if(!S.city)S.city='São Manuel - SP';aim(false);lastKey='';homeEdit=false;save();showHome();render();toast('Casa salva');
@@ -656,6 +673,38 @@ $('hS').addEventListener('click',async()=>{
   S.home={lat:g.lat,lon:g.lon,txt:v,r,n,b};homeEdit=false;save();showHome();render();toast('Casa salva');
 });
 if(!S.city){S.city='São Manuel - SP';save();render()}
+/* mandar a rota por link (os dados vão dentro do link, não passam por servidor nosso) */
+const b64=u=>{let s='';u.forEach(c=>s+=String.fromCharCode(c));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unb64=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s);return Uint8Array.from(b,c=>c.charCodeAt(0))};
+async function pack(o){const raw=new TextEncoder().encode(JSON.stringify(o));
+  if(window.CompressionStream){const z=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());return 'z'+b64(z)}
+  return 'j'+b64(raw)}
+async function unpack(s){const u=unb64(s.slice(1));
+  const raw=s[0]==='z'?new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()):u;
+  return JSON.parse(new TextDecoder().decode(raw))}
+$('share').addEventListener('click',async()=>{
+  const st=S.stops.filter(s=>s.status==='pendente');if(!st.length){toast('Não tem entrega na rota');return}
+  const o={c:S.city,h:S.home?{lat:+S.home.lat.toFixed(6),lon:+S.home.lon.toFixed(6),txt:S.home.txt}:null,
+    s:st.map(s=>({n:s.num,e:s.end,b:s.bairro||'',m:s.nome||'',f:s.fone||'',o:s.obs||'',la:s.lat!=null?+s.lat.toFixed(6):null,lo:s.lon!=null?+s.lon.toFixed(6):null}))};
+  const url=location.origin+location.pathname+'#r='+await pack(o);
+  const txt='Rota de hoje: '+st.length+' entregas. Abra o link:\n'+url;
+  open('https://wa.me/?text='+encodeURIComponent(txt),'_blank');
+});
+(async()=>{
+  const m=location.hash.match(/^#r=(.+)$/);if(!m)return;
+  history.replaceState(null,'',location.pathname);
+  let o;try{o=await unpack(m[1])}catch(e){toast('Link da rota com defeito');return}
+  const n=o.s.length,pend=S.stops.filter(s=>s.status==='pendente').length;
+  const go=()=>{
+    S.stops=o.s.map(x=>({id:uid(),num:x.n,status:'pendente',end:x.e,bairro:x.b,nome:x.m,fone:x.f,obs:x.o,...(x.la!=null?{lat:x.la,lon:x.lo}:{})}));
+    if(o.h)S.home=o.h;if(o.c)S.city=o.c;lastKey='';save();showHome();render();geocode();toast('Rota recebida: '+n+' entregas');scrollTo({top:0});
+  };
+  if(!pend){go();return}
+  const box=document.createElement('section');box.className='next';
+  box.innerHTML='<h2>Chegou uma rota nova</h2><p class="sub">'+n+' entregas. Trocar pela rota que está aberta agora ('+pend+' faltando)?</p><div class="row"><button class="y" id="rY">Sim, usar a nova</button><button id="rN">Não</button></div>';
+  document.querySelector('main').prepend(box);
+  box.querySelector('#rY').onclick=()=>{box.remove();go()};box.querySelector('#rN').onclick=()=>box.remove();
+})();
 showHome();
 try{localStorage.removeItem(K+'-gps')}catch(e){}
 geocode();
