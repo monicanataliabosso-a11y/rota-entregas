@@ -126,7 +126,7 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 
   <section>
     <h2>Ordem da rota</h2>
-    <p class="sub">Sempre da mais perto pra mais longe, a partir de onde você está. O número é o da entrega (na ordem em que foi posta).</p>
+    <p class="sub">O programa monta a rota inteira mais curta, a partir de onde você está. O número é o da entrega (na ordem em que foi posta).</p>
     <ol id="list"></ol>
     <div class="row"><a class="b dk" id="route" href="#" target="_blank" rel="noopener">Rota no Maps</a></div>
   </section>
@@ -198,8 +198,21 @@ function order(){
   while(left.length){
     let bi=0,bd=Infinity;
     left.forEach((s,i)=>{const d=dist(cur,s);if(d<bd){bd=d;bi=i}});
-    const s=left.splice(bi,1)[0];s._d=bd;out.push(s);cur=s;
+    const s=left.splice(bi,1)[0];out.push(s);cur=s;
   }
+  /* melhora a rota inteira (2-opt): desfaz cruzamentos e idas e vindas */
+  const st=me||out[0];
+  if(st&&out.length>3){
+    const P=[st,...out],n=P.length;let imp=true,guard=0;
+    while(imp&&guard++<50){imp=false;
+      for(let i=1;i<n-1;i++)for(let j=i+1;j<n;j++){
+        const a=P[i-1],b=P[i],c=P[j],d=P[j+1];
+        const before=dist(a,b)+(d?dist(c,d):0),after=dist(a,c)+(d?dist(b,d):0);
+        if(after<before-1e-6){P.splice(i,j-i+1,...P.slice(i,j+1).reverse());imp=true}
+      }}
+    out.splice(0,out.length,...P.slice(1));
+  }
+  let prev=me;out.forEach(s=>{s._d=prev?dist(prev,s):null;prev=s});
   return [...out,...nogeo];
 }
 
@@ -269,7 +282,7 @@ function render(){
   if(!tot)$('next').innerHTML=`<div class="empty"><div class="big">Comece pelos endereços</div><div class="sub">Escreva ou fale o endereço no campo acima.</div></div>`;
   else if(!nx)$('next').innerHTML=`<div class="empty"><div class="big">Rota terminada</div><div class="sub">${ok} entregues de ${tot}. Copie o resumo no fim da página.</div></div>`;
   else{
-    $('next').innerHTML=`<span class="tag">Entrega nº ${nx.num} · ${me&&nx.lat!=null?'mais perto de você':'próxima'}</span>${me&&nx._d!=null?`<span class="km">${fkm(nx._d)}</span>`:''}
+    $('next').innerHTML=`<span class="tag">Entrega nº ${nx.num} · ${me&&nx.lat!=null?'próxima da rota':'próxima'}</span>${me&&nx._d!=null?`<span class="km">${fkm(nx._d)}</span>`:''}
     <div class="addr">${esc(nx.end)}</div>
     <div class="sub">${esc([nx.bairro,nx.nome].filter(Boolean).join(' · '))}</div>
     ${nx.lat==null?`<div class="warn">${nx.fail?'Não achei no mapa':'Procurando no mapa...'}</div>`:''}
