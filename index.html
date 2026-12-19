@@ -124,7 +124,7 @@ h1{font-size:30px}
 <main class="w">
   <section id="mapS" class="mapc" hidden>
     <div id="mapW"><div id="map" role="region" aria-label="Mapa com as paradas numeradas"></div><div id="aim"></div>
-      <div class="legend"><span><i class="lg nx"></i>Próxima</span><span><i class="lg"></i>Depois</span><span><i class="lg hm">⌂</i>Casa</span></div>
+      <div class="legend"><span><i class="lg nx"></i>Próxima</span><span><i class="lg"></i>Depois</span><span><i class="lg hm">⌂</i>Casa</span><span><i style="display:inline-block;width:18px;height:4px;background:#ffc400;vertical-align:middle;margin-right:4px"></i>Caminho até a próxima</span><span><i style="display:inline-block;width:18px;height:4px;background:#2b6cb0;vertical-align:middle;margin-right:4px"></i>Resto da rota</span></div>
     </div>
     <div class="row" id="aimBar"><span style="flex-basis:100%;font-weight:600" id="aimTx">Arraste o mapa até a cruz vermelha ficar em cima da sua casa. Dois dedos aproximam.</span><button class="ok" type="button" id="aimOk">Salvar aqui</button><button type="button" id="aimNo">Cancelar</button></div>
     <div class="row mb"><button class="y" type="button" id="full">Tela cheia</button><button type="button" id="fit">Ver todas</button></div>
@@ -246,6 +246,30 @@ function dist(a,b){const R=6371,r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dn=r(b.lon-
   const h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 const fkm=k=>k<1?Math.round(k*1000/10)*10+' m':k.toFixed(1).replace('.',',')+' km';
 
+/* rota pelas ruas (TomTom Routing): melhor ordem de moto, saindo e voltando pra casa */
+let RT={ord:null,home:'',km:{},prev:{},geo:{},busy:false,fail:0};
+const homeKey=()=>S.home?S.home.lat.toFixed(5)+','+S.home.lon.toFixed(5):'';
+async function roadRoute(){
+  const ini=S.home||me;if(!ini||RT.busy||!TKEY)return;
+  const p=S.stops.filter(s=>s.status==='pendente'&&s.lat!=null);
+  if(!p.length)return;
+  if(RT.ord&&RT.home===homeKey()&&p.every(s=>RT.ord.includes(s.id)))return;
+  if(RT.fail>2)return;
+  RT.busy=true;
+  try{
+    const geo=order().filter(s=>s.lat!=null).slice(0,148);
+    const pts=[ini,...geo,ini].map(x=>x.lat.toFixed(6)+','+x.lon.toFixed(6)).join(':');
+    const u='https://api.tomtom.com/routing/1/calculateRoute/'+pts+'/json?key='+TKEY+'&travelMode=motorcycle&routeType=fastest'+(geo.length>1?'&computeBestOrder=true':'');
+    const r=await fetch(u);if(!r.ok)throw 0;const j=await r.json();
+    let seq=geo.slice();
+    if(j.optimizedWaypoints){seq=[];j.optimizedWaypoints.forEach(w=>seq[w.optimizedIndex]=geo[w.providedIndex])}
+    const legs=j.routes[0].legs;const km={},prev={},g={};let pv='h';
+    seq.forEach((s,i)=>{km[s.id]=legs[i].summary.lengthInMeters/1000;prev[s.id]=pv;g[s.id]=legs[i].points.map(q=>[q.latitude,q.longitude]);pv=s.id});
+    RT={ord:seq.map(s=>s.id),home:homeKey(),km,prev,geo:g,busy:false,fail:0};
+    lastKey='';render();
+  }catch(e){RT.busy=false;RT.fail++}
+}
+
 /* ordem: sempre a mais perto da posição atual, depois a mais perto dessa, e assim por diante */
 function order(){
   const p=S.stops.filter(s=>s.status==='pendente');
@@ -270,6 +294,13 @@ function order(){
       }}
     out.splice(0,out.length,...P.slice(1));
   }
+  /* se já tem a rota pelas ruas (TomTom), usa a ordem e os km dela */
+  if(RT.ord&&ini&&RT.home===homeKey()&&out.every(s=>RT.ord.includes(s.id))){
+    out.sort((a,b)=>RT.ord.indexOf(a.id)-RT.ord.indexOf(b.id));
+    let prev=ini;out.forEach(s=>{s._d=RT.km[s.id]!=null&&RT.prev[s.id]===(prev.id||'h')?RT.km[s.id]:dist(prev,s);prev=s});
+    return [...out,...nogeo];
+  }
+  if(ini&&out.length&&!RT.busy)setTimeout(roadRoute,0);
   let prev=ini;out.forEach(s=>{s._d=prev?dist(prev,s):null;prev=s});
   return [...out,...nogeo];
 }
@@ -708,7 +739,11 @@ function drawMap(ord){
     L.marker([s.lat,s.lon],{zIndexOffset:i?0:1000,icon:L.divIcon({className:'',html:`<div class="pin${i?'':' nx'}">${i+1}</div>`,iconSize:i?[34,34]:[40,40],iconAnchor:i?[17,17]:[20,20]})})
      .bindPopup(`<b>Parada ${i+1}</b> (entrega nº ${s.num})<br>${esc(s.end)}${s.bairro?'<br>'+esc(s.bairro):''}${s.nome?'<br>'+esc(s.nome):''}`).addTo(ML);
   });
-  if(line.length>1)L.polyline(line,{color:'#ffc400',weight:4,opacity:.9,dashArray:'8 8'}).addTo(ML);
+  const road=RT.ord&&pts.length&&pts.every(s=>RT.geo[s.id]);
+  if(road){
+    pts.forEach((s,i)=>{let g=RT.geo[s.id];
+      L.polyline(g,{color:i?'#2b6cb0':'#ffc400',weight:i?4:6,opacity:.85}).addTo(ML)});
+  }else if(line.length>1)L.polyline(line,{color:'#ffc400',weight:4,opacity:.9,dashArray:'8 8'}).addTo(ML);
   if(me){if(!MeM)MeM=L.marker([me.lat,me.lon],{zIndexOffset:2000,icon:L.divIcon({className:'',html:'<div class="pin me"></div>',iconSize:[18,18],iconAnchor:[9,9]})}).addTo(M);else MeM.setLatLng([me.lat,me.lon])}
   const key=(S.home?'h':'')+pts.map(s=>s.id).join();
   if(key!==lastKey){lastKey=key;setTimeout(()=>{M.invalidateSize();fitAll()},50)}
