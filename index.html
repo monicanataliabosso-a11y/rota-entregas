@@ -177,6 +177,9 @@ h1{font-size:30px}
     <div id="ocr"></div>
     <details class="fold"><summary>Digitar endereço</summary>
     <form id="q">
+      <label for="qc">CEP (opcional: já preenche a rua e o bairro)</label>
+      <input id="qc" autocomplete="off" inputmode="numeric" placeholder="18650-000">
+      <p class="note" id="qcMsg" style="margin:2px 0 0"></p>
       <label for="qi">Rua</label>
       <input id="qi" autocomplete="off" enterkeyhint="next" placeholder="Comece a digitar o nome da rua" role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded="false">
       <ul class="sug" id="sug" role="listbox" aria-label="Ruas encontradas"></ul>
@@ -623,7 +626,7 @@ $('q').addEventListener('submit',e=>{
   if(rua.length<3){toast('Escreva a rua');$('qi').focus();return}
   if(!num){toast('Falta o número da casa');$('qn').focus();return}
   const qtr=$('qt').dataset.tr;if(!qtr){toast('Escolha J&T ou iMile');return}
-  const st={id:uid(),num:nextNum(),status:'pendente',end:rua+', '+(/^s\/?n$/i.test(num)?'SN':num),bairro,nome:'',fone:'',obs:'',tp:{[qtr]:1}};
+  const st={id:uid(),num:nextNum(),status:'pendente',end:rua+', '+(/^s\/?n$/i.test(num)?'SN':num),bairro,nome:'',fone:'',obs:'',tp:{[qtr]:1},cep:digits($('qc').value).length===8?digits($('qc').value):''};
   if(pick&&pick.lat!=null){st.rlat=pick.lat;st.rlon=pick.lon}
   const mg=putStop(st);
   /* aprende a rua com o bairro */
@@ -631,7 +634,7 @@ $('q').addEventListener('submit',e=>{
   if(old){old.bairro=bairro||old.bairro;if(st.rlat!=null){old.lat=st.rlat;old.lon=st.rlon}}
   else S.ruas.unshift({nome:rua,bairro,lat:st.rlat,lon:st.rlon});
   S.ruas=S.ruas.slice(0,500);
-  pick=null;sugN++;showSug([]);$('q').reset();$('qi').focus();save();render();geocode();if(!mg)toast('Entrega posta');
+  pick=null;sugN++;showSug([]);$('q').reset();$('qcMsg').textContent='';$('qi').focus();save();render();geocode();if(!mg)toast('Entrega posta');
 });
 $('bAdd').addEventListener('click',()=>{
   const lines=$('bulk').value.split('\n').map(l=>l.trim()).filter(l=>l.length>3);
@@ -756,20 +759,20 @@ function addOcrCard(file,r,raw){
    ${!r.rua?'<div class="warn">Não achei a rua na foto. Tire outra bem de perto (só a etiqueta na tela) ou escreva abaixo.</div>':''}
    <label>Transportadora</label><div class="trs" style="display:flex;gap:8px;margin-top:4px"><button type="button" data-tr="jt">J&amp;T</button><button type="button" data-tr="im">iMile</button></div>
    ${r.fromCep?'<div class="warn">A rua veio do CEP (o CEP às vezes está errado): confira.</div>':''}
-   ${r.cepRua?`<div class="warn">O CEP é de outra rua: <b>${esc(r.cepRua)}</b>. <button type="button" class="sm" data-cep="${esc(r.cepRua)}" data-cepb="${esc(r.cepBairro)}">Usar a rua do CEP</button></div>`:''}
    <label>Rua</label><input data-k="rua" value="${esc(r.rua)}">
    <div class="row" style="margin-top:0"><div style="flex:1 1 90px"><label>Número</label><input data-k="num" inputmode="numeric" value="${esc(r.num)}" ${r.num?'':'placeholder="Digite" style="border-color:var(--sig);border-width:3px"'}></div>
    <div style="flex:3 1 180px"><label>Bairro</label><input data-k="bairro" value="${esc(r.bairro)}"></div></div>
    <label>Nome</label><input data-k="nome" value="${esc(r.nome)}">
    <div class="row" style="margin-top:0"><div style="flex:2 1 150px"><label>Telefone</label><input data-k="fone" inputmode="tel" value="${esc(r.fone)}"></div>
    <div style="flex:1 1 110px"><label>CEP</label><input data-k="cep" inputmode="numeric" value="${esc(r.cep)}"></div></div>
+   <div class="cepbox"></div>
    ${r.ped?`<p class="note" style="margin:6px 0 0">Pedido (QR Code): ${esc(r.ped)}</p>`:''}
    <details><summary>Ver o texto que o programa leu</summary><p class="note" style="white-space:pre-wrap">${esc(raw)}</p></details>
    <div class="row"><button class="y" data-o="add">Conferi: pôr na rota</button><button data-o="x">Descartar</button></div>`;
-  d._url=url;$('ocr').appendChild(d);trPick(d,r.tr||'');
+  d._url=url;$('ocr').appendChild(d);trPick(d,r.tr||'');if(r.cep)cepLook(d);
 }
 $('ocr').addEventListener('click',e=>{
-  const cb=e.target.closest('[data-cep]');if(cb){const d=cb.closest('.oc');d.querySelector('[data-k=rua]').value=cb.dataset.cep;if(cb.dataset.cepb)d.querySelector('[data-k=bairro]').value=cb.dataset.cepb;cb.closest('.warn').remove();toast('Rua do CEP posta');return}
+  const cb=e.target.closest('[data-cep]');if(cb){const d=cb.closest('.oc');d.querySelector('[data-k=rua]').value=cb.dataset.cep;if(cb.dataset.cepb)d.querySelector('[data-k=bairro]').value=cb.dataset.cepb;cb.remove();toast('Rua do CEP posta');return}
   const b=e.target.closest('[data-o]');if(!b)return;
   const d=b.closest('.oc'),v={};d.querySelectorAll('input[data-k]').forEach(i=>v[i.dataset.k]=i.value.trim());
   if(b.dataset.o==='add'){
@@ -849,6 +852,30 @@ $('camB').addEventListener('click',camOpen);
 $('cvS').addEventListener('click',camShot);
 $('cvX').addEventListener('click',camClose);
 $('cvT').addEventListener('click',()=>{if(!cvS)return;torch=!torch;cvS.getVideoTracks()[0].applyConstraints({advanced:[{torch}]}).catch(()=>{});$('cvT').classList.toggle('y',torch)});
+
+/* ===== ler pelo CEP (etiqueta dobrada ou cortada): mostra a rua do CEP e o botão pra usar ===== */
+async function cepInfo(cep){
+  cep=digits(cep);if(cep.length!==8)return null;
+  const c=await viacep(cep);if(!c)return {err:'CEP não encontrado (confira os números).'};
+  const cn=(S.city||'São Manuel').split(/[-,]/)[0].trim();
+  if(nn(c.localidade)!==nn(cn))return {err:'Esse CEP é de '+c.localidade+', não de '+cn+'. Deve ter lido errado: confira os números.'};
+  if(!c.logradouro)return {err:'Esse é o CEP geral da cidade: não diz a rua.'};
+  return {rua:c.logradouro,bairro:c.bairro||''};
+}
+async function cepLook(d){
+  const box=d.querySelector('.cepbox'),i=await cepInfo(d.querySelector('[data-k=cep]').value);
+  if(!i){box.innerHTML='';return}
+  if(i.err){box.innerHTML=`<p class="warn" style="margin:6px 0 0">${esc(i.err)}</p>`;return}
+  const same=sameStreet(d.querySelector('[data-k=rua]').value.replace(RUA_T,''),i.rua);
+  box.innerHTML=`<p class="note" style="margin:6px 0 0">Pelo CEP: <b>${esc(i.rua)}</b>${i.bairro?', '+esc(i.bairro):''}${same?' ✓ bate com a rua lida':''}</p>${same?'':`<button type="button" class="sm y" data-cep="${esc(i.rua)}" data-cepb="${esc(i.bairro)}">Usar a rua do CEP</button>`}`;
+}
+document.addEventListener('input',e=>{const t=e.target;if(t.matches('.oc [data-k=cep]')&&digits(t.value).length===8)cepLook(t.closest('.oc'))});
+$('qc').addEventListener('input',async e=>{
+  if(digits(e.target.value).length!==8){$('qcMsg').textContent='';return}
+  $('qcMsg').textContent='Procurando o CEP...';const i=await cepInfo(e.target.value);
+  if(!i||i.err){$('qcMsg').textContent=i?i.err:'';return}
+  $('qi').value=i.rua;$('qb').value=i.bairro;$('qcMsg').textContent='Rua e bairro do CEP postos: confira e digite o número.';$('qn').focus();
+});
 
 /* ===== QR Code da etiqueta = número do pedido (pra não pôr o mesmo pacote 2 vezes) ===== */
 let jsqr=null;
