@@ -172,7 +172,7 @@ h1{font-size:30px}
     </div>
     <input type="file" id="cam" accept="image/*" capture="environment" hidden>
     <input type="file" id="gal" accept="image/*" multiple hidden>
-    <p class="note"><b>Dica:</b> encaixe a etiqueta no quadrado amarelo. Dá pra tirar várias seguidas e depois apertar Pronto.</p>
+    <p class="note"><b>Dica:</b> encaixe a etiqueta no quadrado amarelo. Aperte o botão redondo pra cada foto; no fim, Terminar.</p>
     <p class="note" id="ocrMsg" role="status"></p>
     <div id="ocr"></div>
     <details class="fold"><summary>Digitar endereço</summary>
@@ -245,7 +245,7 @@ h1{font-size:30px}
   <video id="cvV" playsinline muted autoplay></video>
   <div id="cvF"><span>Encaixe a etiqueta no quadrado</span></div>
   <div id="cvTop"><span id="cvN">Chegue perto, sem reflexo</span><button type="button" id="cvT" hidden>Lanterna</button></div>
-  <div id="cvBar"><button type="button" id="cvX">Fechar</button><button type="button" id="cvS" aria-label="Tirar foto"></button><button type="button" class="y" id="cvOk" hidden>Pronto</button></div>
+  <div id="cvBar"><button type="button" id="cvX">Fechar</button><button type="button" id="cvS" aria-label="Tirar foto"></button><span></span></div>
 </div>
 <div id="toast" role="status"></div>
 
@@ -805,7 +805,7 @@ async function camOpen(){
   const tr=cvS.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};
   $('cvT').hidden=!cap.torch;torch=false;
   if(cap.focusMode&&cap.focusMode.includes('continuous'))tr.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
-  camN=0;$('cvN').textContent='Chegue perto, sem reflexo';$('cvOk').hidden=true;
+  camN=0;$('cvN').textContent='Chegue perto, sem reflexo';$('cvX').textContent='Fechar';
 }
 function camClose(){if(cvS)cvS.getTracks().forEach(t=>t.stop());cvS=null;$('cv').hidden=true;document.body.style.overflow='';if(camN)$('ocr').scrollIntoView({behavior:'smooth'})}
 async function camShot(){
@@ -819,13 +819,12 @@ async function camShot(){
   const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.93));
   $('cvF').classList.add('flash');setTimeout(()=>$('cvF').classList.remove('flash'),150);
   if(navigator.vibrate)navigator.vibrate(40);
-  camN++;$('cvN').textContent=camN+(camN>1?' fotos':' foto')+' · pode tirar a próxima';$('cvOk').hidden=false;
+  camN++;$('cvN').textContent=camN+(camN>1?' fotos':' foto')+' · pode tirar a próxima';$('cvX').textContent='Terminar';
   ocrQ.push(b);runOcr();
 }
 $('camB').addEventListener('click',camOpen);
 $('cvS').addEventListener('click',camShot);
 $('cvX').addEventListener('click',camClose);
-$('cvOk').addEventListener('click',camClose);
 $('cvT').addEventListener('click',()=>{if(!cvS)return;torch=!torch;cvS.getVideoTracks()[0].applyConstraints({advanced:[{torch}]}).catch(()=>{});$('cvT').classList.toggle('y',torch)});
 
 /* ===== QR Code da etiqueta = número do pedido (pra não pôr o mesmo pacote 2 vezes) ===== */
