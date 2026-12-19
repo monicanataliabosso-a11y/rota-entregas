@@ -226,6 +226,7 @@ let S={city:'',stops:[]};
 try{const d=JSON.parse(localStorage.getItem(K));if(d&&Array.isArray(d.stops))S=d}catch(e){}
 let editId=null,me=null,watch=null,busy=false;
 S.stops.forEach((s,i)=>{if(s.num==null)s.num=i+1});
+if(!S.tt){S.stops.forEach(s=>{if(s.status==='pendente'&&s.lat==null)delete s.fail});S.tt=1}
 const nextNum=()=>S.stops.reduce((m,s)=>Math.max(m,s.num||0),0)+1;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -273,11 +274,42 @@ function order(){
   return [...out,...nogeo];
 }
 
-/* localizar endereços no mapa (OpenStreetMap, 1 por segundo) */
+/* localizar endereços: TomTom (acha o número da casa; grátis até 2.500/dia) e, se falhar, OpenStreetMap */
+const TKEY='uAzbWJoFW3tVzMIixlwkQB7oeQkJ3yqx';
+const nn=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const NUMS={'1':'primeiro','7':'sete','9':'nove','15':'quinze','13':'treze','21':'vinte e um','12':'doze','24':'vinte e quatro','25':'vinte e cinco'};
+function sameStreet(q,r){
+  const w=x=>nn(x).replace(/\b(rua|r|avenida|av|travessa|tv|alameda|praca|estrada|rodovia|de|da|do|das|dos|e)\b/g,' ').replace(/\b(\d+)\b/g,(m,d)=>NUMS[d]||d).replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(x=>x.length>2);
+  const a=w(q),b=w(r);if(!a.length||!b.length)return false;
+  const hit=a.filter(x=>b.some(y=>y===x||(x.length>4&&y.startsWith(x.slice(0,5))))).length;
+  return hit>=Math.min(a.length,b.length)||hit/a.length>=.6;
+}
+async function tq(s){
+  const city=(S.city||'').split(/[-,]/)[0].trim();
+  const q=[s.end,s.bairro,S.city].filter(Boolean).join(', ');
+  const c=S.home||S.cc;
+  let u='https://api.tomtom.com/search/2/geocode/'+encodeURIComponent(q)+'.json?key='+TKEY+'&countrySet=BR&limit=5&language=pt-BR';
+  if(c)u+='&lat='+c.lat+'&lon='+c.lon;
+  const r=await fetch(u);if(!r.ok)throw 0;const j=await r.json();
+  const rua=s.end.split(',')[0].replace(/\d+/g,'').trim();
+  for(const x of j.results||[]){
+    const a=x.address||{};
+    if(city&&nn(a.municipality)!==nn(city))continue;
+    if(!['Point Address','Address Range','Street','Cross Street'].includes(x.type))continue;
+    if(!sameStreet(rua,a.streetName||''))continue;
+    const g={lat:x.position.lat,lon:x.position.lon};
+    if(x.type==='Street'||x.type==='Cross Street')g.aprox=1;
+    if(c&&dist(c,g)>25)continue;
+    return g;
+  }
+  return null;
+}
+
+/* OpenStreetMap, 1 por segundo */
 async function nom(q){
   const u='https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&accept-language=pt-BR&q='+encodeURIComponent(q);
   const r=await fetch(u,{headers:{'Accept':'application/json'}});if(!r.ok)throw 0;const j=await r.json();
-  return j[0]?{lat:+j[0].lat,lon:+j[0].lon}:null;
+  return j[0]?{lat:+j[0].lat,lon:+j[0].lon,osm:1}:null;
 }
 async function geocode(){
   if(busy)return;busy=true;
@@ -289,14 +321,17 @@ async function geocode(){
       $('geo').textContent='Procurando no mapa: faltam '+left+'...';
       let g=null;
       try{
+        try{g=await tq(s)}catch(e){g=null}
+        if(!g){
         g=await nom([s.end,s.bairro,S.city].filter(Boolean).join(', '));
         if(!g&&s.bairro){await sleep(1100);g=await nom([s.end,S.city].filter(Boolean).join(', '))}
         if(!g&&/\d/.test(s.end)){await sleep(1100);g=await nom([s.end.replace(/\d+/g,'').trim(),S.city].filter(Boolean).join(', '))}
+        }
       }catch(e){$('geo').textContent='Sem internet pra achar os endereços. Tento de novo sozinho.';busy=false;setTimeout(geocode,15000);return}
       if(!g&&s.rlat!=null)g={lat:s.rlat,lon:s.rlon};
       if(!g){const k=norm(s.end.split(',')[0]),o=(S.ruas||[]).find(x=>norm(x.nome)===k&&x.lat!=null);if(o)g={lat:o.lat,lon:o.lon,aprox:1}}
       if(g){s.lat=g.lat;s.lon=g.lon;if(g.aprox)s.aprox=1}else s.fail=true;
-      save();render();await sleep(1100);
+      save();render();await sleep(g&&!g.osm?250:1100);
     }
     const f=S.stops.filter(x=>x.fail&&x.status==='pendente').length;
     $('geo').textContent=f?f+' endereço(s) não achado(s) no mapa: aperte Editar e confira.':'';
