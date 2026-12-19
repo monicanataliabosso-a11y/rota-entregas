@@ -126,6 +126,9 @@ section{border-radius:16px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
 .lbl{font-size:13px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 header{padding:14px 16px 16px}
 h1{font-size:30px}
+.trs button{flex:1;min-height:46px;font-weight:700}
+.trs button.on{background:var(--sig);border-color:var(--sig);color:#16181d}
+.tg{display:inline-block;border:1.5px solid currentColor;border-radius:7px;padding:0 6px;font-size:.72em;font-weight:700;margin-left:6px;vertical-align:middle;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -181,6 +184,7 @@ h1{font-size:30px}
         <div style="flex:1 1 90px"><label for="qn">Número</label><input id="qn" autocomplete="off" inputmode="numeric" enterkeyhint="next" placeholder="120"></div>
         <div style="flex:3 1 180px"><label for="qb">Bairro</label><input id="qb" autocomplete="off" enterkeyhint="done" placeholder="Bairro"></div>
       </div>
+      <label>Transportadora</label><div id="qt"><div class="trs" style="display:flex;gap:8px;margin-top:4px"><button type="button" data-tr="jt">J&amp;T</button><button type="button" data-tr="im">iMile</button></div></div>
       <div class="row"><button class="y" type="submit">Pôr na rota</button></div>
       <p class="note">Toque na rua certa da lista: o bairro vem junto. Sem número: escreva SN.</p>
     </form>
@@ -229,6 +233,9 @@ h1{font-size:30px}
     <div class="ask" id="clrAsk"><div class="row" style="width:100%"><span style="flex-basis:100%;font-weight:600">Fechar o dia? Os números de hoje vão pra "Dias anteriores" e as paradas são apagadas.</span><button class="no" id="clrY">Sim, fechar o dia</button><button id="clrN">Não</button></div></div>
     <details class="fold"><summary>Cidade das entregas</summary>
       <input id="city" autocomplete="off" aria-label="Cidade das entregas">
+    </details>
+    <details class="fold"><summary>Valor por pacote</summary>
+      <div class="row"><div style="flex:1"><label for="pjt">J&amp;T (R$)</label><input id="pjt" inputmode="decimal"></div><div style="flex:1"><label for="pim">iMile (R$)</label><input id="pim" inputmode="decimal"></div></div>
     </details>
     <details class="fold" id="histD"><summary>Dias anteriores</summary><div id="hist"></div></details>
     <p class="note">As paradas ficam salvas só neste celular.</p>
@@ -485,14 +492,25 @@ function render(){
   if(document.activeElement!==$('city'))$('city').value=S.city;
 }
 
+/* ===== transportadoras: quanto paga cada pacote entregue ===== */
+const TRN={jt:'J&T',im:'iMile'};
+const preco=k=>((S.precos||{})[k]??{jt:2,im:2.5}[k]);
+const brl=v=>'R$ '+v.toFixed(2).replace('.',',');
+function detectTr(t){t=String(t||'');if(/[il1|]\s?mile/i.test(t))return 'im';if(/\bj\s?[&8s']\s?t\b|express|j&t|\b[A-Z]{3}\s?\d{2,3}\s?-\s?\d{1,2}\s?\d{3}\b/i.test(t))return 'jt';return ''}
+const tpOf=s=>s.tp||{};
+const tgs=s=>Object.entries(tpOf(s)).map(([k,n])=>`<span class="tg">${n>1?n+' ':''}${TRN[k]}</span>`).join('');
+function trPick(box,k){box.querySelectorAll('[data-tr]').forEach(b=>b.classList.toggle('on',b.dataset.tr===k));box.dataset.tr=k||''}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-tr]');if(!b)return;const box=b.closest('.oc')||$('qt');trPick(box,b.dataset.tr);if(box.id==='qt'){S.lastTr=b.dataset.tr;save()}});
+
 /* ===== vários pacotes na mesma casa: junta numa parada só ===== */
 const akey=s=>{const m=String(s.end||'').match(/^(.*?),\s*(\S+)/);return m?norm(m[1])+'|'+m[2].toLowerCase():norm(s.end)};
 const hasPed=(x,p)=>p&&(x.ped===p||(x.peds||[]).includes(p));
-const pk=s=>(s.pac||1)>1?` <span class="pk">${s.pac} pacotes</span>`:'';
+const pk=s=>((s.pac||1)>1?` <span class="pk">${s.pac} pacotes</span>`:'')+tgs(s);
 function putStop(st){
   const ex=S.stops.find(x=>x.status==='pendente'&&akey(x)===akey(st));
   if(!ex){S.stops.push(st);return null}
   ex.pac=(ex.pac||1)+1;
+  ex.tp=ex.tp||{};for(const k in (st.tp||{}))ex.tp[k]=(ex.tp[k]||0)+st.tp[k];
   if(st.ped){ex.peds=ex.peds||[ex.ped].filter(Boolean);ex.peds.push(st.ped)}
   if(!ex.nome&&st.nome)ex.nome=st.nome;if(!ex.fone&&st.fone)ex.fone=st.fone;if(!ex.cep&&st.cep)ex.cep=st.cep;
   toast('Mesma casa da entrega nº '+ex.num+': agora são '+ex.pac+' pacotes');return ex;
@@ -509,14 +527,20 @@ function dayStats(){
   const P=st=>S.stops.filter(s=>s.status===st).reduce((t,s)=>t+(s.pac||1),0),ok=P('entregue'),pr=P('problema'),tot=S.stops.reduce((t,s)=>t+(s.pac||1),0);
   let km=S.stops.reduce((t,s)=>t+(s.status!=='pendente'&&s.km?s.km:0),0);
   if(S.lastV&&S.home)km+=dist(S.lastV,S.home)*1.3;
-  return {pac:tot,ok,pr,falta:tot-ok-pr,km};
+  const por={jt:0,im:0};let sem=0;
+  S.stops.filter(s=>s.status==='entregue').forEach(s=>{const t=tpOf(s);let n=0;for(const k in t){por[k]=(por[k]||0)+t[k];n+=t[k]}sem+=Math.max(0,(s.pac||1)-n)});
+  const val=Object.keys(por).reduce((v,k)=>v+por[k]*preco(k),0);
+  return {pac:tot,ok,pr,falta:tot-ok-pr,km,por,sem,val};
 }
 const kmTx=k=>k.toFixed(1).replace('.',',')+' km';
 function showDay(){
   const d=dayStats(),box=(n,t,c)=>`<div style="background:var(--bg);border-radius:10px;padding:10px 12px;color:var(--ink)"><div style="font-size:26px;font-weight:700;${c?'color:'+c:''}">${n}</div><div style="font-size:14px">${t}</div></div>`;
-  $('dia').innerHTML=box(d.pac,'pacotes')+box(d.ok,'entregues','#1f9d55')+box(d.pr,'não entregues',d.pr?'#c53030':'')+box(kmTx(d.km),'rodados');
+  $('dia').innerHTML=box(d.pac,'pacotes')+box(d.ok,'entregues','#1f9d55')+box(d.pr,'não entregues',d.pr?'#c53030':'')+box(kmTx(d.km),'rodados')
+    +box(d.por.jt,'J&T × '+brl(preco('jt'))+' = '+brl(d.por.jt*preco('jt')))+box(d.por.im,'iMile × '+brl(preco('im'))+' = '+brl(d.por.im*preco('im')))
+    +`<div style="grid-column:1/-1;background:var(--sig);color:#16181d;border-radius:10px;padding:10px 12px"><div style="font-size:28px;font-weight:700">${brl(d.val)}</div><div style="font-size:14px;font-weight:600">a receber hoje (só pacotes entregues)</div></div>`
+    +(d.sem?`<div class="warn" style="grid-column:1/-1">${d.sem} pacote(s) entregue(s) sem transportadora marcada: não entram na conta.</div>`:'');
   const H=S.hist||[];$('histD').hidden=!H.length;
-  $('hist').innerHTML=H.length?'<table style="width:100%;border-collapse:collapse;font-size:15px"><tr style="text-align:left"><th>Dia</th><th>Pacotes</th><th>Entregues</th><th>Km</th></tr>'+H.slice(0,60).map(h=>`<tr style="border-top:1px solid #ddd"><td>${esc(h.dia)}</td><td>${h.pac}</td><td>${h.ok}${h.pr?' <span style="color:#c53030">('+h.pr+' não)</span>':''}</td><td>${kmTx(h.km)}</td></tr>`).join('')+'</table>':'';
+  $('hist').innerHTML=H.length?'<table style="width:100%;border-collapse:collapse;font-size:15px"><tr style="text-align:left"><th>Dia</th><th>Pacotes</th><th>Entregues</th><th>Km</th><th>R$</th></tr>'+H.slice(0,60).map(h=>`<tr style="border-top:1px solid #ddd"><td>${esc(h.dia)}</td><td>${h.pac}</td><td>${h.ok}${h.pr?' <span style="color:#c53030">('+h.pr+' não)</span>':''}</td><td>${kmTx(h.km)}</td><td>${h.val!=null?brl(h.val).replace('R$ ',''):'-'}</td></tr>`).join('')+'</table>':'';
 }
 const find=id=>S.stops.find(s=>s.id===id);
 document.body.addEventListener('click',e=>{
@@ -599,7 +623,8 @@ $('q').addEventListener('submit',e=>{
   const rua=$('qi').value.trim(),num=$('qn').value.trim(),bairro=$('qb').value.trim();
   if(rua.length<3){toast('Escreva a rua');$('qi').focus();return}
   if(!num){toast('Falta o número da casa');$('qn').focus();return}
-  const st={id:uid(),num:nextNum(),status:'pendente',end:rua+', '+(/^s\/?n$/i.test(num)?'SN':num),bairro,nome:'',fone:'',obs:''};
+  const qtr=$('qt').dataset.tr;if(!qtr){toast('Escolha J&T ou iMile');return}
+  const st={id:uid(),num:nextNum(),status:'pendente',end:rua+', '+(/^s\/?n$/i.test(num)?'SN':num),bairro,nome:'',fone:'',obs:'',tp:{[qtr]:1}};
   if(pick&&pick.lat!=null){st.rlat=pick.lat;st.rlon=pick.lon}
   const mg=putStop(st);
   /* aprende a rua com o bairro */
@@ -716,6 +741,7 @@ function addOcrCard(file,r,raw){
   if(r.ped)d.dataset.ped=r.ped;
   d.innerHTML=`${dup?`<div class="warn" style="margin-top:12px"><b>Esse pacote já está na rota${dup.num?' (entrega nº '+dup.num+')':''}.</b> Não precisa pôr de novo: aperte Descartar.</div>`:''}<img src="${url}" alt="Foto da etiqueta" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;background:#000;margin-top:12px">
    ${!r.rua?'<div class="warn">Não achei a rua na foto. Tire outra bem de perto (só a etiqueta na tela) ou escreva abaixo.</div>':''}
+   <label>Transportadora</label><div class="trs" style="display:flex;gap:8px;margin-top:4px"><button type="button" data-tr="jt">J&amp;T</button><button type="button" data-tr="im">iMile</button></div>
    <label>Rua</label><input data-k="rua" value="${esc(r.rua)}">
    <div class="row" style="margin-top:0"><div style="flex:1 1 90px"><label>Número</label><input data-k="num" inputmode="numeric" value="${esc(r.num)}"></div>
    <div style="flex:3 1 180px"><label>Bairro</label><input data-k="bairro" value="${esc(r.bairro)}"></div></div>
@@ -725,16 +751,18 @@ function addOcrCard(file,r,raw){
    ${r.ped?`<p class="note" style="margin:6px 0 0">Pedido (QR Code): ${esc(r.ped)}</p>`:''}
    <details><summary>Ver o texto que o programa leu</summary><p class="note" style="white-space:pre-wrap">${esc(raw)}</p></details>
    <div class="row"><button class="y" data-o="add">Conferi: pôr na rota</button><button data-o="x">Descartar</button></div>`;
-  d._url=url;$('ocr').appendChild(d);
+  d._url=url;$('ocr').appendChild(d);trPick(d,r.tr||'');
 }
 $('ocr').addEventListener('click',e=>{
   const b=e.target.closest('[data-o]');if(!b)return;
   const d=b.closest('.oc'),v={};d.querySelectorAll('input[data-k]').forEach(i=>v[i.dataset.k]=i.value.trim());
   if(b.dataset.o==='add'){
     const pd=d.dataset.ped||'';const du=pd&&S.stops.find(s=>hasPed(s,pd));if(du){toast('Esse pacote já está na rota (nº '+du.num+')');return}
+    if(!d.dataset.tr){toast('Escolha J&T ou iMile');return}
     if(v.rua.length<3){toast('Escreva a rua');d.querySelector('[data-k=rua]').focus();return}
     if(!v.num){toast('Falta o número (SN se não tiver)');d.querySelector('[data-k=num]').focus();return}
-    const st={id:uid(),num:nextNum(),status:'pendente',end:v.rua+', '+(/^s\/?n$/i.test(v.num)?'SN':v.num),bairro:v.bairro,nome:v.nome,fone:v.fone,cep:digits(v.cep).length===8?digits(v.cep):'',ped:d.dataset.ped||'',obs:''};
+    const st={id:uid(),num:nextNum(),status:'pendente',end:v.rua+', '+(/^s\/?n$/i.test(v.num)?'SN':v.num),bairro:v.bairro,nome:v.nome,fone:v.fone,cep:digits(v.cep).length===8?digits(v.cep):'',ped:d.dataset.ped||'',obs:'',tp:{[d.dataset.tr]:1}};
+    S.lastOcrTr=d.dataset.tr;
     const mg=putStop(st);
     const k=norm(v.rua);if(v.bairro&&!S.ruas.find(x=>norm(x.nome)===k)){S.ruas.unshift({nome:v.rua,bairro:v.bairro});S.ruas=S.ruas.slice(0,500)}
     save();render();geocode();if(!mg)toast('Entrega nº '+st.num+' posta');
@@ -748,17 +776,17 @@ async function runOcr(){
       const f=ocrQ.shift();
       $('ocrMsg').textContent='Lendo a etiqueta'+(ocrQ.length?' (faltam '+(ocrQ.length+1)+')':'')+'... a 1ª vez demora um pouco.';
       let w;try{w=await loadTess()}catch(e){$('ocrMsg').textContent='Sem internet pra carregar o leitor de fotos. Tente de novo.';ocrQ=[];break}
-      let best=null,bestRaw='';
+      let best=null,bestRaw='',allRaw='';
       for(const [rot,crop] of [[0,0],[0,1],[90,0],[270,0]]){
         const {data}=await w.recognize(await prep(f,rot,crop));
-        const r=parseLabel(data.text);
+        allRaw+=data.text+'\n';const r=parseLabel(data.text);
         if(!best||(r.rua&&!best.rua)||(r.cep&&!best.cep&&!best.rua)){best=r;bestRaw=data.text}
         if(r.rua)break;
       }
       if(best.cep){const c=await viacep(best.cep);
         if(c){if(c.logradouro&&!best.rua)best.rua=c.logradouro;if(c.bairro&&!best.bairro)best.bairro=c.bairro;
           if(!S.city&&c.localidade){S.city=c.localidade+' - '+c.uf;save()}}}
-      best.ped=await readQR(f);
+      best.ped=await readQR(f);best.tr=detectTr(allRaw)||S.lastOcrTr||'';
       addOcrCard(f,best,bestRaw);
     }
     if(!ocrQ.length)$('ocrMsg').textContent=$('ocr').children.length?'Confira cada endereço abaixo e aperte "Conferi".':'';
@@ -817,17 +845,20 @@ $('gal').addEventListener('change',e=>takeFiles(e.target));
 $('copy').addEventListener('click',async()=>{
   const d=new Date(),dt=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');
   const ok=S.stops.filter(s=>s.status==='entregue'),pr=S.stops.filter(s=>s.status==='problema'),pe=S.stops.filter(s=>s.status==='pendente');
-  const ds=dayStats();let t=`Rota ${dt}: ${ds.pac} pacotes, ${ds.ok} entregues, ${ds.pr} não entregues, ${kmTx(ds.km)} rodados`;
+  const ds=dayStats();let t=`Rota ${dt}: ${ds.pac} pacotes, ${ds.ok} entregues, ${ds.pr} não entregues, ${kmTx(ds.km)} rodados\nJ&T: ${ds.por.jt} × ${brl(preco('jt'))} = ${brl(ds.por.jt*preco('jt'))}\niMile: ${ds.por.im} × ${brl(preco('im'))} = ${brl(ds.por.im*preco('im'))}\nTotal: ${brl(ds.val)}`;
   if(pr.length)t+=`\n\nNão entregues:\n`+pr.map(s=>`- Nº ${s.num} ${s.end}${s.bairro?' ('+s.bairro+')':''}: ${s.motivo}`).join('\n');
   if(pe.length)t+=`\n\nFaltam:\n`+pe.map(s=>`- Nº ${s.num} ${s.end}`).join('\n');
   try{await navigator.clipboard.writeText(t);toast('Resumo copiado')}catch(e){$('bulk').value=t;$('bulk').closest('details').open=true;$('bulk').select();toast('Copie o texto na caixa')}
 });
 
+trPick($('qt'),S.lastTr||'');
+$('pjt').value=String(preco('jt')).replace('.',',');$('pim').value=String(preco('im')).replace('.',',');
+['pjt','pim'].forEach(id=>$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value.replace(',','.'));if(isNaN(v))return;S.precos=S.precos||{};S.precos[id==='pjt'?'jt':'im']=v;save();render();toast('Valor salvo')}));
 $('clr').addEventListener('click',()=>$('clrAsk').classList.add('on'));
 $('clrN').addEventListener('click',()=>$('clrAsk').classList.remove('on'));
 $('clrY').addEventListener('click',()=>{
   if(S.stops.some(s=>s.status!=='pendente')){const d=new Date(),ds=dayStats();S.hist=S.hist||[];
-    S.hist.unshift({dia:String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear(),pac:ds.pac,ok:ds.ok,pr:ds.pr,km:+ds.km.toFixed(1)});S.hist=S.hist.slice(0,400)}
+    S.hist.unshift({dia:String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear(),pac:ds.pac,ok:ds.ok,pr:ds.pr,km:+ds.km.toFixed(1),jt:ds.por.jt,im:ds.por.im,val:+ds.val.toFixed(2)});S.hist=S.hist.slice(0,400)}
   S.stops=[];S.lastV=null;RT.ord=null;save();render();$('clrAsk').classList.remove('on');toast('Rota apagada')});
 $('city').addEventListener('change',e=>{S.city=e.target.value.trim();S.stops.forEach(s=>{if(s.status==='pendente'){delete s.lat;delete s.lon;delete s.fail}});save();render();geocode()});
 
