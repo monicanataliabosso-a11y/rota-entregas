@@ -129,6 +129,16 @@ h1{font-size:30px}
 .trs button{flex:1;min-height:46px;font-weight:700}
 .trs button.on{background:var(--sig);border-color:var(--sig);color:#16181d}
 .tg{display:inline-block;border:1.5px solid currentColor;border-radius:7px;padding:0 6px;font-size:.72em;font-weight:700;margin-left:6px;vertical-align:middle;white-space:nowrap}
+.rn{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 6px;border-radius:9px;color:#fff;font:700 21px "Barlow Condensed",sans-serif;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.rn-jt{background:#d93025}.rn-im{background:#1a56db}.rn-x{background:#6b7280}
+.rns{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.n.rns{width:auto;height:auto;background:none;border-radius:0}
+.pinw{display:flex;gap:2px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
+.pinw.nx .rn{transform:scale(1.25);border-color:#ffc400;border-width:3px}
+.nl{display:grid;grid-template-columns:auto 64px 1fr;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.nl img{width:64px;height:64px;object-fit:cover;border-radius:6px;background:#000}
+.nl .rn{min-width:54px;height:54px;font-size:32px}
+.nl .f{font-size:13px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -141,7 +151,7 @@ h1{font-size:30px}
 <main class="w">
   <section id="mapS" class="mapc" hidden>
     <div id="mapW"><div id="map" role="region" aria-label="Mapa com as paradas numeradas"></div><div id="aim"></div>
-      <div class="legend"><span><i class="lg nx"></i>Próxima</span><span><i class="lg"></i>Depois</span><span><i class="lg hm">⌂</i>Casa</span><span><i style="display:inline-block;width:18px;height:4px;background:#ffc400;vertical-align:middle;margin-right:4px"></i>Até a próxima</span><span><i style="display:inline-block;width:18px;height:4px;background:#2b6cb0;vertical-align:middle;margin-right:4px"></i>Resto da rota</span></div>
+      <div class="legend"><span><i class="lg" style="background:#d93025;border-radius:4px"></i>J&amp;T</span><span><i class="lg" style="background:#1a56db;border-radius:4px"></i>iMile</span><span><i class="lg hm">⌂</i>Casa</span><span><i style="display:inline-block;width:18px;height:4px;background:#ffc400;vertical-align:middle;margin-right:4px"></i>Até a próxima</span><span><i style="display:inline-block;width:18px;height:4px;background:#2b6cb0;vertical-align:middle;margin-right:4px"></i>Resto da rota</span></div>
     </div>
     <div class="row" id="aimBar"><span style="flex-basis:100%;font-weight:600" id="aimTx">Arraste o mapa até a cruz vermelha ficar em cima da sua casa. Dois dedos aproximam.</span><button class="ok" type="button" id="aimOk">Salvar aqui</button><button type="button" id="aimNo">Cancelar</button></div>
     <div class="row mb"><button class="y" type="button" id="full">Tela cheia</button><button type="button" id="fit">Ver todas</button></div>
@@ -175,6 +185,16 @@ h1{font-size:30px}
     <p class="note"><b>Dica:</b> encaixe a etiqueta no quadrado amarelo. Aperte o botão redondo pra cada foto; no fim, Terminar.</p>
     <p class="note" id="ocrMsg" role="status"></p>
     <div id="ocr"></div>
+    <div class="row" id="finR" hidden><button class="y" type="button" id="fin" style="flex-basis:100%">Terminei as fotos: fazer a rota e numerar</button></div>
+    <p class="note" id="finMsg"></p>
+    <div class="row" id="numR" hidden><button type="button" id="numB" style="flex-basis:100%">Ver números pra escrever nos pacotes</button></div>
+    <div id="numP" hidden>
+      <h2 style="margin-top:14px">Escreva o número em cada pacote</h2>
+      <p class="note">Na ordem das fotos (a ordem do chão). <b style="color:#d93025">Vermelho = J&amp;T</b> · <b style="color:#1a56db">Azul = iMile</b>. O número não muda mais.</p>
+      <div id="numL"></div>
+      <div class="row"><button type="button" id="numX">Fechar a lista</button><button type="button" class="no" id="numReset">Apagar numeração</button></div>
+      <div class="ask" id="numAsk"><div class="row" style="width:100%"><span style="flex-basis:100%;font-weight:600">Apagar os números das entregas que faltam? Só faça isso se ainda não escreveu nos pacotes.</span><button class="no" id="numY">Sim, apagar</button><button id="numN">Não</button></div></div>
+    </div>
     <details class="fold"><summary>Digitar endereço</summary>
     <form id="q">
       <label for="qc">CEP (opcional: já preenche a rua e o bairro)</label>
@@ -202,7 +222,7 @@ h1{font-size:30px}
 
   <section>
     <h2>Ordem da rota</h2>
-    <div class="row" style="margin:0 0 10px"><button class="ok" type="button" id="share">Mandar rota pro Vanderson (WhatsApp)</button></div>
+    <div class="row" style="margin:0 0 10px" hidden><button class="ok" type="button" id="share">Mandar rota pro Vanderson (WhatsApp)</button></div>
     <p class="sub">A rota mais curta saindo da sua casa. O número no círculo é o da entrega.</p>
     <ol id="list"></ol>
     <div class="row"><a class="b dk" id="route" href="#" target="_blank" rel="noopener">Rota no Google Maps</a></div>
@@ -292,7 +312,7 @@ async function roadRoute(){
   try{
     const geo=order().filter(s=>s.lat!=null).slice(0,148);
     const pts=[ini,...geo,ini].map(x=>x.lat.toFixed(6)+','+x.lon.toFixed(6)).join(':');
-    const u='https://api.tomtom.com/routing/1/calculateRoute/'+pts+'/json?key='+TKEY+'&travelMode=motorcycle&routeType=fastest'+(geo.length>1?'&computeBestOrder=true':'');
+    const u='https://api.tomtom.com/routing/1/calculateRoute/'+pts+'/json?key='+TKEY+'&travelMode=motorcycle&routeType=fastest'+(geo.length>1&&!(S.seq&&S.seq.length)?'&computeBestOrder=true':'');
     const r=await fetch(u);if(!r.ok)throw 0;const j=await r.json();
     let seq=geo.slice();
     if(j.optimizedWaypoints){seq=[];j.optimizedWaypoints.forEach(w=>seq[w.optimizedIndex]=geo[w.providedIndex])}
@@ -326,6 +346,14 @@ function order(){
         if(after<before-1e-6){P.splice(i,j-i+1,...P.slice(i,j+1).reverse());imp=true}
       }}
     out.splice(0,out.length,...P.slice(1));
+  }
+  /* rota numerada: ordem fixa (S.seq); pacotes ainda sem número vão no fim */
+  if(S.seq&&S.seq.length){
+    const sq=S.seq.map(byId).filter(s=>s&&s.status==='pendente'),rest=p.filter(s=>!sq.includes(s));
+    const all=[...sq.filter(s=>s.lat!=null),...rest.filter(s=>s.lat!=null),...sq.filter(s=>s.lat==null),...rest.filter(s=>s.lat==null)];
+    let prev=ini;all.forEach(s=>{if(s.lat==null){s._d=null;return}s._d=prev?(RT.km[s.id]!=null&&RT.prev[s.id]===(prev.id||'h')?RT.km[s.id]:dist(prev,s)):null;prev=s});
+    if(ini&&!RT.busy)setTimeout(roadRoute,0);
+    return all;
   }
   /* se já tem a rota pelas ruas (TomTom), usa a ordem e os km dela */
   if(RT.ord&&ini&&RT.home===homeKey()&&out.every(s=>RT.ord.includes(s.id))){
@@ -453,7 +481,7 @@ function render(){
   if(!tot)$('next').innerHTML=`<div class="empty"><div class="big">Comece pelos endereços</div><div class="sub">Escreva ou fale o endereço no campo acima.</div></div>`;
   else if(!nx)$('next').innerHTML=`<div class="empty"><div class="big">Rota terminada</div><div class="sub">${ok} entregues de ${tot}. Copie o resumo no fim da página.</div></div>`;
   else{
-    $('next').innerHTML=`<span class="tag">Parada 1 · próxima</span>${me&&nx._d!=null?`<span class="km">${fkm(nx._d)}</span>`:''}
+    $('next').innerHTML=`<span class="tag">Próxima entrega</span><div class="rns" style="margin:6px 0">${badges(nx)}</div>${me&&nx._d!=null?`<span class="km">${fkm(nx._d)}</span>`:''}
     <div class="addr">${esc(nx.end)}${pk(nx)}</div>
     <div class="sub">${esc([nx.bairro,nx.nome].filter(Boolean).join(' · '))}</div>
     ${nx.pelocep?`<div class="warn">Achado só pelo CEP (${esc(nx.pelocep)}): confira o endereço</div>`:''}
@@ -470,7 +498,7 @@ function render(){
   }
   const doneL=S.stops.filter(s=>s.status!=='pendente');
   $('list').innerHTML=[...ord,...doneL].map((s,i)=>`<li class="${s.status}">
-    <div class="n">${s.status==='pendente'?ord.indexOf(s)+1:'✓'}</div>
+    <div class="n rns">${s.status==='pendente'?badges(s):'✓'}</div>
     <div>
       <div class="t">${esc(s.end)}${pk(s)}</div>
       <div class="st">${esc([s.bairro,s.nome,s.fone].filter(Boolean).join(' · '))}${s.status==='pendente'&&s._d!=null&&me?' · '+fkm(s._d):''}</div>
@@ -492,6 +520,9 @@ function render(){
     r.textContent=p.length>1?`Próximas ${p.length} no Maps`:'Última no Maps';r.hidden=false;
   }else r.hidden=true;
   drawMap(ord);
+  const nf=S.stops.filter(s=>s.status==='pendente'&&!numbered(s)).length;
+  $('finR').hidden=!nf;if(!finBusy)$('fin').textContent='Terminei as fotos: fazer a rota e numerar ('+nf+(nf>1?' paradas)':' parada)');
+  $('numR').hidden=!S.stops.some(s=>s.rn&&s.status==='pendente');
   if(document.activeElement!==$('city'))$('city').value=S.city;
 }
 
@@ -505,15 +536,71 @@ const tgs=s=>Object.entries(tpOf(s)).map(([k,n])=>`<span class="tg">${n>1?n+' ':
 function trPick(box,k){box.querySelectorAll('[data-tr]').forEach(b=>b.classList.toggle('on',b.dataset.tr===k));box.dataset.tr=k||''}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-tr]');if(!b)return;const box=b.closest('.oc')||$('qt');trPick(box,b.dataset.tr);if(box.id==='qt'){S.lastTr=b.dataset.tr;save()}});
 
+/* ===== numeração fixa por cor: vermelho J&T, azul iMile ===== */
+const kinds=s=>{const k=Object.keys(tpOf(s)).filter(x=>tpOf(s)[x]>0);return k.length?k:['x']};
+const rnB=(k,n)=>`<span class="rn rn-${k}">${n??'?'}</span>`;
+const badges=s=>kinds(s).map(k=>rnB(k,(s.rn||{})[k])).join('');
+const numbered=s=>kinds(s).every(k=>k==='x'||(s.rn||{})[k]);
+const byId=id=>S.stops.find(s=>s.id===id);
+function heurOrder(list,ini){
+  let cur=ini||list[0],out=[];const left=list.slice();
+  while(left.length){let bi=0,bd=Infinity;left.forEach((s,i)=>{const d=dist(cur,s);if(d<bd){bd=d;bi=i}});const s=left.splice(bi,1)[0];out.push(s);cur=s}
+  if(ini&&out.length>3){const P=[ini,...out],n=P.length;let imp=true,g=0;
+    while(imp&&g++<50){imp=false;for(let i=1;i<n-1;i++)for(let j=i+1;j<n;j++){const a=P[i-1],b=P[i],c=P[j],d=P[j+1];
+      if(dist(a,c)+(d?dist(b,d):0)<dist(a,b)+(d?dist(c,d):0)-1e-6){P.splice(i,j-i+1,...P.slice(i,j+1).reverse());imp=true}}}
+    out=P.slice(1)}
+  return out;
+}
+async function tomOrder(list,ini){
+  if(!TKEY||!ini||list.length<2||list.length>148)return null;
+  try{const pts=[ini,...list,ini].map(x=>x.lat.toFixed(6)+','+x.lon.toFixed(6)).join(':');
+    const j=await (await fetch('https://api.tomtom.com/routing/1/calculateRoute/'+pts+'/json?key='+TKEY+'&travelMode=motorcycle&routeType=fastest&computeBestOrder=true')).json();
+    if(!j.optimizedWaypoints)return null;const o=[];j.optimizedWaypoints.forEach(w=>o[w.optimizedIndex]=list[w.providedIndex]);return o}catch(e){return null}
+}
+let finBusy=false,lastFin=[];
+async function finalizar(){
+  if(finBusy)return;
+  const pend=S.stops.filter(s=>s.status==='pendente'),need=pend.filter(s=>!numbered(s));
+  if(!need.length){toast('Não tem pacote novo pra numerar');return}
+  if(busy||pend.some(s=>s.lat==null&&!s.fail)){toast('Espere: ainda procurando endereços no mapa');geocode();return}
+  finBusy=true;$('fin').textContent='Fazendo a rota...';
+  try{
+    const ini=S.home||me;
+    let seq=(S.seq||[]).filter(id=>pend.some(s=>s.id===id));
+    const nova=pend.filter(s=>!seq.includes(s.id)),ng=nova.filter(s=>s.lat!=null),sem=nova.filter(s=>s.lat==null);
+    if(!seq.length){const o=(await tomOrder(ng,ini))||heurOrder(ng,ini);seq=o.map(s=>s.id)}
+    else for(const s of ng){/* encaixa sem mudar a ordem dos que já têm número */
+      let bi=seq.length,bc=Infinity;
+      for(let i=0;i<=seq.length;i++){const a=i?byId(seq[i-1]):ini,b=i<seq.length?byId(seq[i]):ini;
+        const c=(a&&a.lat!=null?dist(a,s):0)+(b&&b.lat!=null?dist(s,b):0)-(a&&b&&a.lat!=null&&b.lat!=null?dist(a,b):0);if(c<bc){bc=c;bi=i}}
+      seq.splice(bi,0,s.id)}
+    seq.push(...sem.map(s=>s.id));S.seq=seq;
+    for(const k of ['jt','im','x']){let n=S.stops.reduce((m,s)=>Math.max(m,(s.rn||{})[k]||0),0);
+      for(const id of seq){const s=byId(id);if(kinds(s).includes(k)&&!(s.rn||{})[k]){s.rn=s.rn||{};s.rn[k]=++n}}}
+    lastFin=need.map(s=>s.id);RT.ord=null;RT.fail=0;lastKey='';save();render();showNums();
+    $('finMsg').textContent=sem.length?sem.length+' endereço(s) sem lugar no mapa ficaram no fim da rota: use "Marcar no mapa".':'';
+  }finally{finBusy=false;$('fin').textContent='Terminei as fotos: fazer a rota e numerar'}
+}
+function showNums(){
+  const rows=[];S.stops.filter(s=>s.status==='pendente').forEach(s=>{
+    const pk=(s.pk&&s.pk.length)?s.pk:[{f:s.foto||0,k:kinds(s)[0]}];
+    pk.forEach(p=>rows.push({s,f:p.f||0,th:p.th,k:p.k||kinds(s)[0]}))});
+  rows.sort((a,b)=>a.f-b.f);
+  $('numL').innerHTML=rows.map(r=>`<div class="nl">${rnB(r.k,(r.s.rn||{})[r.k])}${r.th?`<img src="${r.th}" alt="">`:'<span></span>'}<div><div style="font-weight:700">${esc(r.s.end)}</div><div class="f">${r.f?'Foto '+r.f+' · ':''}${esc([r.s.nome,r.s.bairro].filter(Boolean).join(' · '))}</div></div></div>`).join('')||'<p class="note">Nenhum pacote numerado.</p>';
+  $('numP').hidden=false;$('numP').scrollIntoView({behavior:'smooth'});
+}
+function thumb(blob){return new Promise(ok=>{createImageBitmap(blob).then(bm=>{const k=160/Math.max(bm.width,bm.height),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.6))}).catch(()=>ok(''))})}
+
 /* ===== vários pacotes na mesma casa: junta numa parada só ===== */
 const akey=s=>{const m=String(s.end||'').match(/^(.*?),\s*(\S+)/);return m?norm(m[1])+'|'+m[2].toLowerCase():norm(s.end)};
 const hasPed=(x,p)=>p&&(x.ped===p||(x.peds||[]).includes(p));
-const pk=s=>((s.pac||1)>1?` <span class="pk">${s.pac} pacotes</span>`:'')+tgs(s);
+const pk=s=>((s.pac||1)>1?` <span class="pk">${s.pac} pacotes</span>`:'');
 function putStop(st){
   const ex=S.stops.find(x=>x.status==='pendente'&&akey(x)===akey(st));
   if(!ex){S.stops.push(st);return null}
   ex.pac=(ex.pac||1)+1;
   ex.tp=ex.tp||{};for(const k in (st.tp||{}))ex.tp[k]=(ex.tp[k]||0)+st.tp[k];
+  ex.pk=(ex.pk||[]).concat(st.pk||[]);
   if(st.ped){ex.peds=ex.peds||[ex.ped].filter(Boolean);ex.peds.push(st.ped)}
   if(!ex.nome&&st.nome)ex.nome=st.nome;if(!ex.fone&&st.fone)ex.fone=st.fone;if(!ex.cep&&st.cep)ex.cep=st.cep;
   toast('Mesma casa ('+ex.end+'): agora são '+ex.pac+' pacotes');return ex;
@@ -629,6 +716,7 @@ $('q').addEventListener('submit',e=>{
   const qtr=$('qt').dataset.tr;if(!qtr){toast('Escolha J&T ou iMile');return}
   const st={id:uid(),num:nextNum(),status:'pendente',end:rua+', '+(/^s\/?n$/i.test(num)?'SN':num),bairro,nome:'',fone:'',obs:'',tp:{[qtr]:1},cep:digits($('qc').value).length===8?digits($('qc').value):''};
   if(pick&&pick.lat!=null){st.rlat=pick.lat;st.rlon=pick.lon}
+  S.fotoN=(S.fotoN||0)+1;st.foto=S.fotoN;st.pk=[{f:S.fotoN,k:qtr}];
   const mg=putStop(st);
   /* aprende a rua com o bairro */
   const k=norm(rua),old=S.ruas.find(r=>norm(r.nome)===k);
@@ -786,8 +874,8 @@ function addOcrCard(file,r,raw){
    <div class="cepbox"></div>
    ${r.ped?`<p class="note" style="margin:6px 0 0">Pedido (QR Code): ${esc(r.ped)}</p>`:''}
    <details><summary>Ver o texto que o programa leu${r.via?' (leitor '+r.via+')':''}</summary><p class="note" style="white-space:pre-wrap">${esc(raw)}</p></details>
-   <div class="row"><button class="y" data-o="add">Conferi: pôr na rota</button><button data-o="x">Descartar</button></div>`;
-  d._url=url;$('ocr').appendChild(d);trPick(d,r.tr||'');if(r.cep)cepLook(d);
+   <div class="row"><button class="y" data-o="add" ${file._cam?'data-next="1"':''}>${file._cam?'Conferi: próxima foto':'Conferi: pôr na rota'}</button><button data-o="x">Descartar</button></div>`;
+  d._url=url;$('ocr').appendChild(d);trPick(d,r.tr||'');thumb(file).then(t=>d._th=t);if(file._cam)d.scrollIntoView({behavior:'smooth',block:'start'});if(r.cep)cepLook(d);
 }
 $('ocr').addEventListener('click',e=>{
   const cb=e.target.closest('[data-cep]');if(cb){const d=cb.closest('.oc');d.querySelector('[data-k=rua]').value=cb.dataset.cep;if(cb.dataset.cepb)d.querySelector('[data-k=bairro]').value=cb.dataset.cepb;cb.remove();toast('Rua do CEP posta');return}
@@ -799,10 +887,14 @@ $('ocr').addEventListener('click',e=>{
     if(v.rua.length<3){toast('Escreva a rua');d.querySelector('[data-k=rua]').focus();return}
     if(!v.num){toast('Falta o número (SN se não tiver)');d.querySelector('[data-k=num]').focus();return}
     const st={id:uid(),num:nextNum(),status:'pendente',end:v.rua+', '+(/^s\/?n$/i.test(v.num)?'SN':v.num),bairro:v.bairro,nome:v.nome,fone:v.fone,cep:digits(v.cep).length===8?digits(v.cep):'',ped:d.dataset.ped||'',obs:'',tp:{[d.dataset.tr]:1}};
+    S.fotoN=(S.fotoN||0)+1;st.foto=S.fotoN;st.pk=[{f:S.fotoN,th:d._th||'',k:d.dataset.tr}];
     S.lastOcrTr=d.dataset.tr;
     const mg=putStop(st);
     const k=norm(v.rua);if(v.bairro&&!S.ruas.find(x=>norm(x.nome)===k)){S.ruas.unshift({nome:v.rua,bairro:v.bairro});S.ruas=S.ruas.slice(0,500)}
-    save();render();geocode();if(!mg)toast('Entrega posta');
+    save();render();geocode();if(!mg)toast('Pacote '+S.fotoN+' posto');
+    URL.revokeObjectURL(d._url);d.remove();
+    if(b.dataset.next&&!$('ocr').children.length&&!ocrQ.length&&!ocrRun){camOpen();return}
+    return;
   }
   URL.revokeObjectURL(d._url);d.remove();
 });
@@ -868,8 +960,7 @@ async function camShot(){
   const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.93));
   $('cvF').classList.add('flash');setTimeout(()=>$('cvF').classList.remove('flash'),150);
   if(navigator.vibrate)navigator.vibrate(40);
-  camN++;$('cvN').textContent=camN+(camN>1?' fotos':' foto')+' · pode tirar a próxima';$('cvX').textContent='Terminar';
-  ocrQ.push(b);runOcr();
+  camN++;b._cam=1;ocrQ.push(b);camClose();$('ocrMsg').scrollIntoView({behavior:'smooth',block:'center'});runOcr();
 }
 $('camB').addEventListener('click',camOpen);
 $('cvS').addEventListener('click',camShot);
@@ -933,12 +1024,18 @@ $('copy').addEventListener('click',async()=>{
 trPick($('qt'),S.lastTr||'');
 $('pjt').value=String(preco('jt')).replace('.',',');$('pim').value=String(preco('im')).replace('.',',');
 ['pjt','pim'].forEach(id=>$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value.replace(',','.'));if(isNaN(v))return;S.precos=S.precos||{};S.precos[id==='pjt'?'jt':'im']=v;save();render();toast('Valor salvo')}));
+$('fin').addEventListener('click',finalizar);
+$('numB').addEventListener('click',showNums);
+$('numX').addEventListener('click',()=>{$('numP').hidden=true});
+$('numReset').addEventListener('click',()=>$('numAsk').classList.add('on'));
+$('numN').addEventListener('click',()=>$('numAsk').classList.remove('on'));
+$('numY').addEventListener('click',()=>{S.stops.forEach(s=>{if(s.status==='pendente')delete s.rn});S.seq=null;RT.ord=null;lastKey='';save();render();$('numAsk').classList.remove('on');$('numP').hidden=true;toast('Numeração apagada')});
 $('clr').addEventListener('click',()=>$('clrAsk').classList.add('on'));
 $('clrN').addEventListener('click',()=>$('clrAsk').classList.remove('on'));
 $('clrY').addEventListener('click',()=>{
   if(S.stops.some(s=>s.status!=='pendente')){const d=new Date(),ds=dayStats();S.hist=S.hist||[];
     S.hist.unshift({dia:String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear(),pac:ds.pac,ok:ds.ok,pr:ds.pr,km:+ds.km.toFixed(1),jt:ds.por.jt,im:ds.por.im,val:+ds.val.toFixed(2)});S.hist=S.hist.slice(0,400)}
-  S.stops=[];S.lastV=null;RT.ord=null;save();render();$('clrAsk').classList.remove('on');toast('Rota apagada')});
+  S.stops=[];S.lastV=null;S.seq=null;S.fotoN=0;RT.ord=null;$('numP').hidden=true;save();render();$('clrAsk').classList.remove('on');toast('Rota apagada')});
 $('city').addEventListener('change',e=>{S.city=e.target.value.trim();S.stops.forEach(s=>{if(s.status==='pendente'){delete s.lat;delete s.lon;delete s.fail}});save();render();geocode()});
 
 /* ===== mapa (OpenStreetMap) com paradas numeradas na ordem da rota ===== */
@@ -955,8 +1052,9 @@ function drawMap(ord){
   if(S.home)L.marker([S.home.lat,S.home.lon],{zIndexOffset:1500,icon:L.divIcon({className:'',html:'<div class="pin" style="background:#1f9d55">⌂</div>',iconSize:[34,34],iconAnchor:[17,17]})}).bindPopup('<b>Casa</b> (saída da rota)').addTo(ML);
   pts.forEach((s,i)=>{
     line.push([s.lat,s.lon]);
-    L.marker([s.lat,s.lon],{zIndexOffset:i?0:1000,icon:L.divIcon({className:'',html:`<div class="pin${i?'':' nx'}">${i+1}</div>`,iconSize:i?[34,34]:[40,40],iconAnchor:i?[17,17]:[20,20]})})
-     .bindPopup(`<b>Parada ${i+1}</b>${(s.pac||1)>1?' · <b>'+s.pac+' pacotes</b>':''}<br>${esc(s.end)}${s.bairro?'<br>'+esc(s.bairro):''}${s.nome?'<br>'+esc(s.nome):''}`).addTo(ML);
+    const kk=kinds(s),wd=kk.length*38;
+    L.marker([s.lat,s.lon],{zIndexOffset:i?0:1000,icon:L.divIcon({className:'',html:`<div class="pinw${i?'':' nx'}">${badges(s)}</div>`,iconSize:[wd,34],iconAnchor:[wd/2,17]})})
+     .bindPopup(`${kk.map(k=>(k==='jt'?'J&T ':k==='im'?'iMile ':'')+'<b>'+((s.rn||{})[k]??'?')+'</b>').join(' · ')}${(s.pac||1)>1?' · <b>'+s.pac+' pacotes</b>':''}<br>${esc(s.end)}${s.bairro?'<br>'+esc(s.bairro):''}${s.nome?'<br>'+esc(s.nome):''}`).addTo(ML);
   });
   const road=RT.ord&&pts.length&&pts.every(s=>RT.geo[s.id]);
   if(road){
@@ -1034,7 +1132,7 @@ async function unpack(s){const u=unb64(s.slice(1));
 $('share').addEventListener('click',async()=>{
   const st=S.stops.filter(s=>s.status==='pendente');if(!st.length){toast('Não tem entrega na rota');return}
   const o={c:S.city,h:S.home?{lat:+S.home.lat.toFixed(6),lon:+S.home.lon.toFixed(6),txt:S.home.txt}:null,
-    s:st.map(s=>({n:s.num,e:s.end,b:s.bairro||'',m:s.nome||'',f:s.fone||'',o:s.obs||'',la:s.lat!=null?+s.lat.toFixed(6):null,lo:s.lon!=null?+s.lon.toFixed(6):null}))};
+    q:S.seq||null,s:st.map(s=>({i:s.id,n:s.num,rn:s.rn||null,tp:s.tp||null,pc:s.pac||1,e:s.end,b:s.bairro||'',m:s.nome||'',f:s.fone||'',o:s.obs||'',la:s.lat!=null?+s.lat.toFixed(6):null,lo:s.lon!=null?+s.lon.toFixed(6):null}))};
   const url=location.origin+location.pathname+'#r='+await pack(o);
   const txt='Rota de hoje: '+st.length+' entregas. Abra o link:\n'+url;
   open('https://wa.me/?text='+encodeURIComponent(txt),'_blank');
@@ -1045,7 +1143,7 @@ $('share').addEventListener('click',async()=>{
   let o;try{o=await unpack(m[1])}catch(e){toast('Link da rota com defeito');return}
   const n=o.s.length,pend=S.stops.filter(s=>s.status==='pendente').length;
   const go=()=>{
-    S.stops=o.s.map(x=>({id:uid(),num:x.n,status:'pendente',end:x.e,bairro:x.b,nome:x.m,fone:x.f,obs:x.o,...(x.la!=null?{lat:x.la,lon:x.lo}:{})}));
+    S.stops=o.s.map(x=>({id:x.i||uid(),num:x.n,status:'pendente',end:x.e,bairro:x.b,nome:x.m,fone:x.f,obs:x.o,...(x.rn?{rn:x.rn}:{}),...(x.tp?{tp:x.tp}:{}),pac:x.pc||1,...(x.la!=null?{lat:x.la,lon:x.lo}:{})}));S.seq=o.q||null;RT.ord=null;
     if(o.h)S.home=o.h;if(o.c)S.city=o.c;lastKey='';save();showHome();render();geocode();toast('Rota recebida: '+n+' entregas');scrollTo({top:0});
   };
   if(!pend){go();return}
