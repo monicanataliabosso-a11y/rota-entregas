@@ -655,8 +655,21 @@ async function prep(file,rot,crop){
   x.translate(c.width/2,c.height/2);x.rotate(rot*Math.PI/180);x.filter='grayscale(1) contrast(1.4)';
   x.drawImage(bm,-w/2,-h/2,w,h);return c;
 }
-const RUA_T=/^(rua|r\.|av\.?|avenida|travessa|tv\.?|alameda|al\.|estrada|est\.|rodovia|rod\.|pra[cç]a|p[cç]a\.?|largo|viela)\s*/i;
-const RUA=/\b(rua|r\.|av\.?|avenida|travessa|tv\.?|alameda|al\.|estrada|est\.|rodovia|rod\.|pra[cç]a|p[cç]a\.?|largo|viela)\s+\S/i;
+const RUA_W='rua|avenida|travessa|alameda|estrada|rodovia|pra[cç]a|largo|viela|vicinal',RUA_A='r|av|avda|tv|trav|al|est|rod|p[cç]a?|lgo|vic';
+const RUA_T=new RegExp('^(?:'+RUA_W+'|'+RUA_A+')\\b\\.?\\s*','i');
+const RUA_F=new RegExp('\\b(?:'+RUA_W+')\\b\\.?\\s*(?=[A-Za-zÀ-ú0-9])','i');
+const RUA=new RegExp('\\b(?:'+RUA_W+'|'+RUA_A+')\\b\\.?\\s*(?=[A-Za-zÀ-ú0-9])','i');
+/* abreviações: R. = Rua, Av = Avenida, Dr. = Doutor, Jd = Jardim... */
+const ABR_T={r:'Rua',av:'Avenida',avda:'Avenida',tv:'Travessa',trav:'Travessa',al:'Alameda',est:'Estrada',rod:'Rodovia',pc:'Praça','pç':'Praça',pca:'Praça','pça':'Praça',lgo:'Largo',vic:'Vicinal'};
+const ABR_N={dr:'Doutor',dra:'Doutora',prof:'Professor',profa:'Professora',cel:'Coronel',sta:'Santa',sto:'Santo',eng:'Engenheiro',gal:'General',gen:'General',pres:'Presidente',ten:'Tenente',mal:'Marechal',dep:'Deputado',mons:'Monsenhor',cmte:'Comandante',maj:'Major',sgt:'Sargento',jd:'Jardim',jdm:'Jardim',jard:'Jardim',vl:'Vila',pq:'Parque',prq:'Parque',res:'Residencial',cj:'Conjunto',conj:'Conjunto','núc':'Núcleo',nuc:'Núcleo',hab:'Habitacional',dist:'Distrito','chác':'Chácara',chac:'Chácara',cond:'Condomínio',lot:'Loteamento'};
+const ABR_D={pe:'Padre',ver:'Vereador',cap:'Capitão',des:'Desembargador',sen:'Senador',gov:'Governador'};/* só com ponto */
+function expAbr(t,street){
+  t=String(t||'').trim();if(!t)return t;
+  if(street){const m=t.match(/^([A-Za-zçÇ]{1,4})\b\.?\s*/);if(m&&ABR_T[m[1].toLowerCase()]&&!new RegExp('^('+RUA_W+')\\b','i').test(t))t=ABR_T[m[1].toLowerCase()]+' '+t.slice(m[0].length)}
+  t=t.replace(/(^|\s)([A-Za-zÀ-ú]{2,5})(\.?)(?=\s|$)/g,(w,sp,a,dot)=>{const k=a.toLowerCase();if(ABR_N[k])return sp+ABR_N[k];if(dot&&ABR_D[k])return sp+ABR_D[k];return w});
+  t=t.replace(/\bN\.?\s?Sra\.?(?=\s|$)/i,'Nossa Senhora');
+  return t.replace(/\s+/g,' ').trim();
+}
 function parseLabel(raw){
   let t=raw.replace(/[|]/g,' ').replace(/[ \t]+/g,' ');
   const lo=t.toLowerCase(),di=lo.search(/destinat[aá]rio|entregar para|entregar a\b|para:/),ri=lo.search(/remetente/);
@@ -688,7 +701,8 @@ function parseLabel(raw){
       }
     }
   }
-  let li=lines.findIndex(l=>RUA.test(l));
+  let li=lines.findIndex(l=>RUA_F.test(l));
+  if(li<0)li=lines.findIndex(l=>RUA.test(l)&&/\d/.test(l));
   /* sem "Rua/Av" escrito: linha tipo "Nome da rua, 123" ou depois de "Endereço:" */
   if(li<0){
     li=lines.findIndex(l=>/endere[cç]o\s*:/i.test(l));
@@ -725,7 +739,7 @@ function parseLabel(raw){
   else{const m=r.rua.match(/^(.*?)[\s,]+(?:n[º°o.]*\s*)?\d{1,5}\b.*$/i);if(m&&m[1].length>3)r.rua=m[1]}
   r.bairro=r.bairro.replace(/^(bairro|b\.)[:\s]*/i,'');
   const clean=x=>x.replace(/[^A-Za-zÀ-ú0-9 .'\/]/g,' ').replace(/\s+/g,' ').replace(/(^|\s)[^A-Za-zÀ-ú0-9\s](?=\s|$)/g,' ').trim();
-  r.rua=clean(r.rua);r.bairro=clean(r.bairro);r.nome=clean(r.nome);
+  r.rua=expAbr(clean(r.rua),1);r.bairro=expAbr(clean(r.bairro));r.nome=clean(r.nome);
   if(r.rua&&!/[A-Za-zÀ-ú]{4}/.test(r.rua.replace(RUA_T,''))){r.rua='';r.num=''}
   if(/^s\/?n$/i.test(r.num))r.num='SN';
   return r;
