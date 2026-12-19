@@ -59,6 +59,18 @@ li.entregue .t,li.problema .t{text-decoration:line-through;color:var(--mut)}
 summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer;margin-top:8px}
 .note{font-size:14px;color:var(--mut);margin-top:8px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+#cv{position:fixed;inset:0;z-index:3000;background:#000;color:#fff}
+#cv[hidden]{display:none}
+#cvV{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cvF{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);width:min(86vw,60vh);aspect-ratio:2/3;border:4px solid #ffc400;border-radius:14px;box-shadow:0 0 0 200vmax rgba(0,0,0,.6);pointer-events:none}
+#cvF span{position:absolute;left:0;right:0;top:-46px;text-align:center;font:700 20px Barlow,sans-serif;text-shadow:0 1px 3px #000}
+#cvF.flash{background:rgba(255,255,255,.6)}
+#cvTop{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:10px 14px;gap:10px;font:600 16px Barlow,sans-serif}
+#cvBar{position:absolute;left:0;right:0;bottom:0;padding:16px 18px 26px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;background:linear-gradient(transparent,rgba(0,0,0,.7))}
+#cvS{width:78px;height:78px;border-radius:50%;background:#fff;border:6px solid #ffc400;padding:0}
+#cvX,#cvT,#cvOk{min-height:46px;border-radius:10px;font:600 16px Barlow,sans-serif;padding:0 14px}
+#cvOk{justify-self:end}
 </style>
 <style>
 .gps{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:15px}
@@ -156,7 +168,7 @@ h1{font-size:30px}
     </div>
     <input type="file" id="cam" accept="image/*" capture="environment" hidden>
     <input type="file" id="gal" accept="image/*" multiple hidden>
-    <p class="note"><b>Dica:</b> chegue perto, a etiqueta tem que ocupar a tela toda. Sem reflexo do plástico.</p>
+    <p class="note"><b>Dica:</b> encaixe a etiqueta no quadrado amarelo. Dá pra tirar várias seguidas e depois apertar Pronto.</p>
     <p class="note" id="ocrMsg" role="status"></p>
     <div id="ocr"></div>
     <details class="fold"><summary>Digitar endereço</summary>
@@ -221,6 +233,12 @@ h1{font-size:30px}
     <p class="note">As paradas ficam salvas só neste celular.</p>
   </section>
 </main>
+<div id="cv" hidden role="dialog" aria-label="Câmera da etiqueta">
+  <video id="cvV" playsinline muted autoplay></video>
+  <div id="cvF"><span>Encaixe a etiqueta no quadrado</span></div>
+  <div id="cvTop"><span id="cvN">Chegue perto, sem reflexo</span><button type="button" id="cvT" hidden>Lanterna</button></div>
+  <div id="cvBar"><button type="button" id="cvX">Fechar</button><button type="button" id="cvS" aria-label="Tirar foto"></button><button type="button" class="y" id="cvOk" hidden>Pronto</button></div>
+</div>
 <div id="toast" role="status"></div>
 
 <script>
@@ -680,7 +698,9 @@ async function viacep(cep){
 function addOcrCard(file,r,raw){
   const d=document.createElement('div');d.className='oc';
   const url=URL.createObjectURL(file);
-  d.innerHTML=`<img src="${url}" alt="Foto da etiqueta" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;background:#000;margin-top:12px">
+  const dup=r.ped&&(S.stops.find(s=>s.ped===r.ped)||[...$('ocr').children].some(x=>x.dataset.ped===r.ped));
+  if(r.ped)d.dataset.ped=r.ped;
+  d.innerHTML=`${dup?`<div class="warn" style="margin-top:12px"><b>Esse pacote já está na rota${dup.num?' (entrega nº '+dup.num+')':''}.</b> Não precisa pôr de novo: aperte Descartar.</div>`:''}<img src="${url}" alt="Foto da etiqueta" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;background:#000;margin-top:12px">
    ${!r.rua?'<div class="warn">Não achei a rua na foto. Tire outra bem de perto (só a etiqueta na tela) ou escreva abaixo.</div>':''}
    <label>Rua</label><input data-k="rua" value="${esc(r.rua)}">
    <div class="row" style="margin-top:0"><div style="flex:1 1 90px"><label>Número</label><input data-k="num" inputmode="numeric" value="${esc(r.num)}"></div>
@@ -688,6 +708,7 @@ function addOcrCard(file,r,raw){
    <label>Nome</label><input data-k="nome" value="${esc(r.nome)}">
    <div class="row" style="margin-top:0"><div style="flex:2 1 150px"><label>Telefone</label><input data-k="fone" inputmode="tel" value="${esc(r.fone)}"></div>
    <div style="flex:1 1 110px"><label>CEP</label><input data-k="cep" inputmode="numeric" value="${esc(r.cep)}"></div></div>
+   ${r.ped?`<p class="note" style="margin:6px 0 0">Pedido (QR Code): ${esc(r.ped)}</p>`:''}
    <details><summary>Ver o texto que o programa leu</summary><p class="note" style="white-space:pre-wrap">${esc(raw)}</p></details>
    <div class="row"><button class="y" data-o="add">Conferi: pôr na rota</button><button data-o="x">Descartar</button></div>`;
   d._url=url;$('ocr').appendChild(d);
@@ -696,9 +717,10 @@ $('ocr').addEventListener('click',e=>{
   const b=e.target.closest('[data-o]');if(!b)return;
   const d=b.closest('.oc'),v={};d.querySelectorAll('input[data-k]').forEach(i=>v[i.dataset.k]=i.value.trim());
   if(b.dataset.o==='add'){
+    const pd=d.dataset.ped||'';const du=pd&&S.stops.find(s=>s.ped===pd);if(du){toast('Esse pacote já está na rota (nº '+du.num+')');return}
     if(v.rua.length<3){toast('Escreva a rua');d.querySelector('[data-k=rua]').focus();return}
     if(!v.num){toast('Falta o número (SN se não tiver)');d.querySelector('[data-k=num]').focus();return}
-    const st={id:uid(),num:nextNum(),status:'pendente',end:v.rua+', '+(/^s\/?n$/i.test(v.num)?'SN':v.num),bairro:v.bairro,nome:v.nome,fone:v.fone,cep:digits(v.cep).length===8?digits(v.cep):'',obs:''};
+    const st={id:uid(),num:nextNum(),status:'pendente',end:v.rua+', '+(/^s\/?n$/i.test(v.num)?'SN':v.num),bairro:v.bairro,nome:v.nome,fone:v.fone,cep:digits(v.cep).length===8?digits(v.cep):'',ped:d.dataset.ped||'',obs:''};
     S.stops.push(st);
     const k=norm(v.rua);if(v.bairro&&!S.ruas.find(x=>norm(x.nome)===k)){S.ruas.unshift({nome:v.rua,bairro:v.bairro});S.ruas=S.ruas.slice(0,500)}
     save();render();geocode();toast('Entrega nº '+st.num+' posta');
@@ -722,6 +744,7 @@ async function runOcr(){
       if(best.cep){const c=await viacep(best.cep);
         if(c){if(c.logradouro&&!best.rua)best.rua=c.logradouro;if(c.bairro&&!best.bairro)best.bairro=c.bairro;
           if(!S.city&&c.localidade){S.city=c.localidade+' - '+c.uf;save()}}}
+      best.ped=await readQR(f);
       addOcrCard(f,best,bestRaw);
     }
     if(!ocrQ.length)$('ocrMsg').textContent=$('ocr').children.length?'Confira cada endereço abaixo e aperte "Conferi".':'';
@@ -729,7 +752,50 @@ async function runOcr(){
   finally{ocrRun=false;if(ocrQ.length)runOcr()}
 }
 function takeFiles(inp){ocrQ.push(...inp.files);inp.value='';runOcr()}
-$('camB').addEventListener('click',()=>$('cam').click());
+/* ===== câmera do programa: quadrado pra encaixar a etiqueta, várias fotos seguidas ===== */
+let cvS=null,camN=0,torch=false;
+async function camOpen(){
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){$('cam').click();return}
+  try{cvS=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}}})}
+  catch(e){toast('Câmera bloqueada: abrindo a câmera do celular');$('cam').click();return}
+  const v=$('cvV');v.srcObject=cvS;$('cv').hidden=false;document.body.style.overflow='hidden';
+  try{await v.play()}catch(e){}
+  const tr=cvS.getVideoTracks()[0],cap=tr.getCapabilities?tr.getCapabilities():{};
+  $('cvT').hidden=!cap.torch;torch=false;
+  if(cap.focusMode&&cap.focusMode.includes('continuous'))tr.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+  camN=0;$('cvN').textContent='Chegue perto, sem reflexo';$('cvOk').hidden=true;
+}
+function camClose(){if(cvS)cvS.getTracks().forEach(t=>t.stop());cvS=null;$('cv').hidden=true;document.body.style.overflow='';if(camN)$('ocr').scrollIntoView({behavior:'smooth'})}
+async function camShot(){
+  const v=$('cvV'),vw=v.videoWidth,vh=v.videoHeight;if(!vw){toast('Câmera ainda abrindo');return}
+  const R=v.getBoundingClientRect(),F=$('cvF').getBoundingClientRect();
+  const sc=Math.max(R.width/vw,R.height/vh),ox=(R.width-vw*sc)/2,oy=(R.height-vh*sc)/2;
+  let x=(F.left-R.left-ox)/sc,y=(F.top-R.top-oy)/sc,w=F.width/sc,h=F.height/sc;
+  x-=w*.06;y-=h*.06;w*=1.12;h*=1.12;x=Math.max(0,x);y=Math.max(0,y);w=Math.min(vw-x,w);h=Math.min(vh-y,h);
+  const c=document.createElement('canvas');c.width=Math.round(w);c.height=Math.round(h);
+  c.getContext('2d').drawImage(v,x,y,w,h,0,0,c.width,c.height);
+  const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.93));
+  $('cvF').classList.add('flash');setTimeout(()=>$('cvF').classList.remove('flash'),150);
+  if(navigator.vibrate)navigator.vibrate(40);
+  camN++;$('cvN').textContent=camN+(camN>1?' fotos':' foto')+' · pode tirar a próxima';$('cvOk').hidden=false;
+  ocrQ.push(b);runOcr();
+}
+$('camB').addEventListener('click',camOpen);
+$('cvS').addEventListener('click',camShot);
+$('cvX').addEventListener('click',camClose);
+$('cvOk').addEventListener('click',camClose);
+$('cvT').addEventListener('click',()=>{if(!cvS)return;torch=!torch;cvS.getVideoTracks()[0].applyConstraints({advanced:[{torch}]}).catch(()=>{});$('cvT').classList.toggle('y',torch)});
+
+/* ===== QR Code da etiqueta = número do pedido (pra não pôr o mesmo pacote 2 vezes) ===== */
+let jsqr=null;
+function loadJsQR(){if(!jsqr)jsqr=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';sc.onload=()=>ok(window.jsQR);sc.onerror=()=>{jsqr=null;no()};document.head.appendChild(sc)});return jsqr}
+async function readQR(f){
+  try{if('BarcodeDetector' in window){const bd=new BarcodeDetector({formats:['qr_code']});const r=await bd.detect(await createImageBitmap(f));if(r[0])return r[0].rawValue.trim()}}catch(e){}
+  try{const J=await loadJsQR(),bm=await createImageBitmap(f);
+    for(const m of [1600,2400]){const k=Math.min(1,m/Math.max(bm.width,bm.height)),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
+      const x=c.getContext('2d');x.drawImage(bm,0,0,c.width,c.height);const r=J(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);if(r&&r.data)return r.data.trim()}}catch(e){}
+  return '';
+}
 $('galB').addEventListener('click',()=>$('gal').click());
 $('cam').addEventListener('change',e=>takeFiles(e.target));
 $('gal').addEventListener('change',e=>takeFiles(e.target));
