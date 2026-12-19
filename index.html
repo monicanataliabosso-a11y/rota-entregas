@@ -307,9 +307,10 @@ async function tq(s){
 
 /* OpenStreetMap, 1 por segundo */
 async function nom(q){
-  const u='https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&accept-language=pt-BR&q='+encodeURIComponent(q);
+  const u='https://nominatim.openstreetmap.org/search?format=json&limit=3&countrycodes=br&accept-language=pt-BR&q='+encodeURIComponent(q);
   const r=await fetch(u,{headers:{'Accept':'application/json'}});if(!r.ok)throw 0;const j=await r.json();
-  return j[0]?{lat:+j[0].lat,lon:+j[0].lon,osm:1}:null;
+  const x=j.find(y=>['highway','building','place','amenity','shop'].includes(y.class)&&!['city','town','village','municipality','county','state','suburb','neighbourhood','quarter','hamlet'].includes(y.type));
+  return x?{lat:+x.lat,lon:+x.lon,osm:1}:null;
 }
 async function geocode(){
   if(busy)return;busy=true;
@@ -328,6 +329,7 @@ async function geocode(){
         if(!g&&/\d/.test(s.end)){await sleep(1100);g=await nom([s.end.replace(/\d+/g,'').trim(),S.city].filter(Boolean).join(', '))}
         }
       }catch(e){$('geo').textContent='Sem internet pra achar os endereços. Tento de novo sozinho.';busy=false;setTimeout(geocode,15000);return}
+      {const c0=S.home||S.cc;if(g&&c0&&dist(c0,g)>25)g=null}
       if(!g&&s.rlat!=null)g={lat:s.rlat,lon:s.rlon};
       if(!g){const k=norm(s.end.split(',')[0]),o=(S.ruas||[]).find(x=>norm(x.nome)===k&&x.lat!=null);if(o)g={lat:o.lat,lon:o.lon,aprox:1}}
       if(g){s.lat=g.lat;s.lon=g.lon;if(g.aprox)s.aprox=1}else s.fail=true;
@@ -554,6 +556,7 @@ function parseLabel(raw){
     if(nm){r.rua=nm[1];r.num=nm[2]}
     else if(rest.length){const n=rest[0].match(/^(?:n[º°o.]*\s*)?(\d{1,5}|s\/?n)\b/i);if(n){r.num=n[1];rest=rest.slice(1)}}
     if(!r.num){const m3=r.rua.match(/^(.*?\D)\s+(?:n[º°o.]*\s*)?(\d{1,5}|s\/?n)\s+(.+)$/i);if(m3){r.rua=m3[1];r.num=m3[2];if(!rest.length)rest=[m3[3]]}}
+    rest=rest.map(p=>p.replace(/\b\d{5}-?\d{3}\b.*$/,'').replace(/\s*[-,/]?\s*(s[aã]o manuel|s[aã]o paulo|\bsp\b).*$/i,'').trim()).filter(Boolean);
     rest=rest.filter(p=>!/^(casa|apto?|ap\b|apartamento|bloco|fundos|frente|sala|lote|quadra|qd|lt|comp)/i.test(p)&&!/\d{5}/.test(p)&&!/\b(sp|s[aã]o paulo)\b/i.test(p));
     if(rest[0])r.bairro=rest[0];
     else{const nx=lines[li+1]||'';if(nx&&!/\d{5}|\b(sp|cep)\b/i.test(nx))r.bairro=nx.split(/\s*,\s*|\s+-\s+/)[0]}
@@ -562,7 +565,15 @@ function parseLabel(raw){
   r.bairro=r.bairro.replace(/^bairro[:\s]*/i,'');
   /* nome: linha logo depois de "destinatário" */
   const ni=lines.findIndex(l=>/destinat[aá]rio|entregar para|para:/i.test(l));
-  if(ni>=0){let n=lines[ni].replace(/.*(destinat[aá]rio|entregar para|para)\s*:?\s*/i,'');if(n.length<3)n=lines[ni+1]||'';if(!RUA.test(n)&&!/\d{4}/.test(n))r.nome=n}
+  if(ni>=0){let n=lines[ni].replace(/.*(destinat[aá]rio|entregar para|para)\s*:?\s*/i,'');if(n.length<3)n=lines[ni+1]||'';n=n.replace(/(\+?55\s?)?\(?\d{2}\)?\s?9?\s?\d{4}[-\s]?\d{4}/,'').trim();if(!RUA.test(n)&&!/\d{4}/.test(n))r.nome=n}
+  /* limpeza: tira cidade, UF, CEP e lixo; se o número ficou grudado na rua, separa */
+  const city=(S.city||'São Manuel').split(/[-,\/]/)[0].trim();
+  const cityRe=new RegExp('\\s*[-,/]?\\s*('+city.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'|s[aã]o manuel)\\b.*$','i');
+  const tidy=x=>String(x||'').replace(cityRe,'').replace(/\b\d{5}-?\d{3}\b.*$/,'').replace(/\s*[-,/]?\s*\bSP\b.*$/,'').replace(/^[^A-Za-zÀ-ú0-9]+|[^A-Za-zÀ-ú0-9]+$/g,'').trim();
+  r.rua=tidy(r.rua);r.bairro=tidy(r.bairro);
+  if(!r.num){const m=r.rua.match(/^(.*?\D)[\s,]+(?:n[º°o.]*\s*)?(\d{1,5})\b[\s,-]*(.*)$/i);if(m){r.rua=m[1].replace(/[\s,]+$/,'');r.num=m[2];if(!r.bairro&&m[3])r.bairro=tidy(m[3])}}
+  else{const m=r.rua.match(/^(.*?)[\s,]+(?:n[º°o.]*\s*)?\d{1,5}\b.*$/i);if(m&&m[1].length>3)r.rua=m[1]}
+  r.bairro=r.bairro.replace(/^(bairro|b\.)[:\s]*/i,'');
   if(/^s\/?n$/i.test(r.num))r.num='SN';
   return r;
 }
