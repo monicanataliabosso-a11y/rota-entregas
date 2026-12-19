@@ -333,6 +333,14 @@ async function geocode(){
         }
       }catch(e){$('geo').textContent='Sem internet pra achar os endereços. Tento de novo sozinho.';busy=false;setTimeout(geocode,15000);return}
       {const c0=S.home||S.cc;if(g&&c0&&dist(c0,g)>25)g=null}
+      /* última tentativa: pelo CEP (a rua que o CEP diz; marca como aproximado) */
+      if(!g&&s.cep){try{const v=await viacep(s.cep);
+        const cn=(S.city||'').split(/[-,]/)[0].trim();
+        if(v&&v.logradouro&&(!cn||nn(v.localidade)===nn(cn))){
+          const n=(s.end.match(/,\s*(\d+)/)||[])[1]||'';
+          g=await tq({end:v.logradouro+(n?', '+n:''),bairro:v.bairro||''});
+          if(g){g.aprox=1;s.pelocep=v.logradouro}
+        }}catch(e){}}
       if(!g&&s.rlat!=null)g={lat:s.rlat,lon:s.rlon};
       if(!g){const k=norm(s.end.split(',')[0]),o=(S.ruas||[]).find(x=>norm(x.nome)===k&&x.lat!=null);if(o)g={lat:o.lat,lon:o.lon,aprox:1}}
       if(g){s.lat=g.lat;s.lon=g.lon;if(g.aprox)s.aprox=1}else s.fail=true;
@@ -382,6 +390,7 @@ function render(){
     $('next').innerHTML=`<span class="tag">${nx.lat!=null?'Parada 1 · ':''}Entrega nº ${nx.num} · ${me&&nx.lat!=null?'próxima da rota':'próxima'}</span>${me&&nx._d!=null?`<span class="km">${fkm(nx._d)}</span>`:''}
     <div class="addr">${esc(nx.end)}</div>
     <div class="sub">${esc([nx.bairro,nx.nome].filter(Boolean).join(' · '))}</div>
+    ${nx.pelocep?`<div class="warn">Achado só pelo CEP (${esc(nx.pelocep)}): confira o endereço</div>`:''}
     ${nx.lat==null?`<div class="warn">${nx.fail?'Não achei no mapa':'Procurando no mapa...'}</div>`:''}
     ${nx.obs?`<div class="sub"><b>Obs:</b> ${esc(nx.obs)}</div>`:''}
     ${nx.fone?`<div class="sub">Tel: ${esc(nx.fone)}</div>`:''}
@@ -400,6 +409,7 @@ function render(){
       ${s.status==='pendente'&&s.lat!=null?`<div class="st" style="color:var(--ink);font-weight:600">Parada ${ord.filter(x=>x.lat!=null).indexOf(s)+1} no mapa</div>`:''}
       <div class="t">${esc(s.end)}</div>
       <div class="st">${esc([s.bairro,s.nome,s.fone].filter(Boolean).join(' · '))}${s.status==='pendente'&&s._d!=null&&me?' · '+fkm(s._d):''}</div>
+      ${s.status==='pendente'&&s.pelocep?`<div class="st p">Achado pelo CEP (${esc(s.pelocep)}): confira</div>`:''}
       ${s.status==='pendente'&&s.lat==null?`<div class="st p">${s.fail?'Não achei no mapa: aperte Marcar no mapa':'Procurando no mapa...'}</div>`:''}
       ${s.status==='entregue'?`<div class="st">Entregue às ${esc(s.hora)}</div>`:''}
       ${s.status==='problema'?`<div class="st p">${esc(s.motivo)} · ${esc(s.hora)}</div>`:''}
@@ -619,7 +629,8 @@ function addOcrCard(file,r,raw){
    <div class="row" style="margin-top:0"><div style="flex:1 1 90px"><label>Número</label><input data-k="num" inputmode="numeric" value="${esc(r.num)}"></div>
    <div style="flex:3 1 180px"><label>Bairro</label><input data-k="bairro" value="${esc(r.bairro)}"></div></div>
    <label>Nome</label><input data-k="nome" value="${esc(r.nome)}">
-   <label>Telefone</label><input data-k="fone" inputmode="tel" value="${esc(r.fone)}">
+   <div class="row" style="margin-top:0"><div style="flex:2 1 150px"><label>Telefone</label><input data-k="fone" inputmode="tel" value="${esc(r.fone)}"></div>
+   <div style="flex:1 1 110px"><label>CEP</label><input data-k="cep" inputmode="numeric" value="${esc(r.cep)}"></div></div>
    <details><summary>Ver o texto que o programa leu</summary><p class="note" style="white-space:pre-wrap">${esc(raw)}</p></details>
    <div class="row"><button class="y" data-o="add">Conferi: pôr na rota</button><button data-o="x">Descartar</button></div>`;
   d._url=url;$('ocr').appendChild(d);
@@ -630,7 +641,7 @@ $('ocr').addEventListener('click',e=>{
   if(b.dataset.o==='add'){
     if(v.rua.length<3){toast('Escreva a rua');d.querySelector('[data-k=rua]').focus();return}
     if(!v.num){toast('Falta o número (SN se não tiver)');d.querySelector('[data-k=num]').focus();return}
-    const st={id:uid(),num:nextNum(),status:'pendente',end:v.rua+', '+(/^s\/?n$/i.test(v.num)?'SN':v.num),bairro:v.bairro,nome:v.nome,fone:v.fone,obs:''};
+    const st={id:uid(),num:nextNum(),status:'pendente',end:v.rua+', '+(/^s\/?n$/i.test(v.num)?'SN':v.num),bairro:v.bairro,nome:v.nome,fone:v.fone,cep:digits(v.cep).length===8?digits(v.cep):'',obs:''};
     S.stops.push(st);
     const k=norm(v.rua);if(v.bairro&&!S.ruas.find(x=>norm(x.nome)===k)){S.ruas.unshift({nome:v.rua,bairro:v.bairro});S.ruas=S.ruas.slice(0,500)}
     save();render();geocode();toast('Entrega nº '+st.num+' posta');
