@@ -653,7 +653,7 @@ function loadTess(){
 async function prep(file,rot,crop){
   let bm=await createImageBitmap(file);
   if(crop){const cw=bm.width*.6,ch=bm.height*.6;bm=await createImageBitmap(bm,(bm.width-cw)/2,(bm.height-ch)/2,cw,ch)}
-  const sc=Math.min(3,3200/Math.max(bm.width,bm.height)),w=Math.round(bm.width*sc),h=Math.round(bm.height*sc);
+  const sc=Math.min(2,2000/Math.max(bm.width,bm.height)),w=Math.round(bm.width*sc),h=Math.round(bm.height*sc);
   const c=document.createElement('canvas'),x=c.getContext('2d');
   if(rot%180){c.width=h;c.height=w}else{c.width=w;c.height=h}
   x.translate(c.width/2,c.height/2);x.rotate(rot*Math.PI/180);x.filter='grayscale(1) contrast(1.4)';
@@ -794,17 +794,17 @@ async function runOcr(){
   try{
     while(ocrQ.length){
       const f=ocrQ.shift();
-      $('ocrMsg').textContent='Lendo a etiqueta'+(ocrQ.length?' (faltam '+(ocrQ.length+1)+')':'')+'... a 1ª vez demora um pouco.';
+      $('ocrMsg').textContent='Lendo a etiqueta'+(ocrQ.length?' (faltam '+(ocrQ.length+1)+')':'')+'... '+(tess?'':'a 1ª vez demora um pouco.');
       let w;try{w=await loadTess()}catch(e){$('ocrMsg').textContent='Sem internet pra carregar o leitor de fotos. Tente de novo.';ocrQ=[];break}
       let best=null,bestRaw='',allRaw='';
       /* 1º o leitor de texto do próprio celular (Google), se o Chrome tiver; senão o leitor básico */
       const nat=await nativeText(f);
       if(nat){allRaw+=nat+'\n';const r=parseLabel(nat);best=r;bestRaw=nat;best.via='celular'}
-      if(!best||!best.rua||!best.num)for(const [rot,crop] of [[0,0],[0,1],[90,0],[270,0]]){
-        const {data}=await w.recognize(await prep(f,rot,crop));
+      if(!best||!best.rua)for(const [rot,crop] of [[0,0],[0,1],[90,0],[270,0]]){
+        const {data}=await Promise.race([w.recognize(await prep(f,rot,crop)),sleep(60000).then(()=>{throw 'lento'})]);
         allRaw+=data.text+'\n';const r=parseLabel(data.text);
         if(!best||(r.rua&&!best.rua)||(r.rua&&r.num&&!best.num)||(r.cep&&!best.cep&&!best.rua)){best=r;bestRaw=data.text;best.via='básico'}
-        if(r.rua&&r.num)break;
+        if(r.rua)break;
       }
       if(best.cep){const c=await viacep(best.cep);
         const cn=(S.city||'').split(/[-,]/)[0].trim();
@@ -820,7 +820,9 @@ async function runOcr(){
       addOcrCard(f,best,bestRaw);
     }
     if(!ocrQ.length)$('ocrMsg').textContent=$('ocr').children.length?'Confira cada endereço abaixo e aperte "Conferi".':'';
-  }catch(e){$('ocrMsg').textContent='Não consegui ler essa foto. Tente outra, mais perto e com luz.'}
+  }catch(e){
+    if(e==='lento'){try{(await tess).terminate()}catch(x){}tess=null;ocrQ=[];$('ocrMsg').textContent='A leitura travou. Feche e abra o programa e tente de novo.'}
+    else $('ocrMsg').textContent='Não consegui ler essa foto. Tente outra, mais perto e com luz.'}
   finally{ocrRun=false;if(ocrQ.length)runOcr()}
 }
 function takeFiles(inp){ocrQ.push(...inp.files);inp.value='';runOcr()}
