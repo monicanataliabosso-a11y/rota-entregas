@@ -675,15 +675,17 @@ function expAbr(t,street){
   return t.replace(/\s+/g,' ').trim();
 }
 function parseLabel(raw){
-  let t=raw.replace(/[|]/g,' ').replace(/[ \t]+/g,' ');
+  raw=String(raw||'');let t=raw.replace(/[|]/g,' ').replace(/[ \t]+/g,' ');
   const lo=t.toLowerCase(),di=lo.search(/destinat[aá]rio|entregar para|entregar a\b|para:/),ri=lo.search(/remetente/);
   if(di>=0)t=ri>di?t.slice(di,ri):t.slice(di);
   else if(ri>=0){const rest=t.slice(0,ri);if(RUA.test(rest))t=rest}
   const lines=t.split('\n').map(l=>l.trim()).filter(Boolean);
   const r={rua:'',num:'',bairro:'',nome:'',fone:'',cep:''};
-  const cm=t.match(/\b(\d{2})\.?(\d{3})\s?-\s?(\d{3})\b/)||t.match(/\b(\d{2})(\d{3})(\d{3})\b/);
+  const ceps=src=>[...src.matchAll(/(?<!\d)(\d{2})\.?(\d{3})\s?-?\s?(\d{3})(?!\d)/g)].map(m=>[m,m[1]+m[2]+m[3]]);
+  const cc=[...ceps(t),...ceps(raw)],pref=cc.find(x=>/^186[45]/.test(x[1]));
+  const cm=(pref||cc[0]||[null])[0];
   if(cm)r.cep=cm[1]+cm[2]+cm[3];
-  const fm=t.match(/(\+?55\s?)?\(?\d{2}\)?\s?9\s?\d{4}[-\s]?\d{4}/);if(fm)r.fone=fm[0].trim();
+  const fm=t.match(/(?<![\d])(\+?55\s?)?\(?\d{2}\)?\s?9\s?\d{4}[-\s]?\d{4}(?![\d])/);if(fm)r.fone=fm[0].trim();
   /* J&T: "Bairro Rua Tal Nome 78, Cidade, SP, CEP" e quebra em 2 linhas: junta tudo depois do nome */
   let preB='';
   const dj=lines.findIndex(l=>/destinat[aá]rio|entregar para|para:/i.test(l));
@@ -734,6 +736,21 @@ function parseLabel(raw){
   /* nome: linha logo depois de "destinatário" */
   const ni=lines.findIndex(l=>/destinat[aá]rio|entregar para|para:/i.test(l));
   if(ni>=0){let n=lines[ni].replace(/.*(destinat[aá]rio|entregar para|para)\s*:?\s*/i,'');if(!/[A-Za-zÀ-ú]{3}/.test(n))n=lines[ni+1]||'';n=n.replace(/(\+?55\s?)?\(?\d{2}\)?\s?9?\s?\d{4}[-\s]?\d{4}/,'').trim();if(!RUA.test(n)&&!/\d{4}/.test(n))r.nome=n}
+  /* rua quebrada em 2 linhas: "Rua Lázara Pedralina" + "de Oliveira 370, São Manuel" */
+  if(r.rua&&!r.num){
+    const cn0=(S.city||'S\u00e3o Manuel').split(/[-,\/]/)[0].trim();
+    const k=t.indexOf(r.rua.split(/\s+/).pop());
+    const after=k>=0?t.slice(k):t;
+    const m=after.match(new RegExp('^[^\\n]*\\n\\s*([A-Za-z\u00c0-\u00fa][A-Za-z\u00c0-\u00fa .]{0,40}?)\\s+(\\d{1,5})\\s*[,\\-]\\s*('+cn0.split('').join('\\s?')+'|s[a\u00e3]o|sp\\b)','i'));
+    if(m){r.rua=r.rua+' '+m[1].trim();r.num=m[2]}
+    else{const m2=after.match(/^[^\n]*?\b(\d{1,5})\s*,/);if(m2&&!/\d{5}/.test(m2[0]))r.num=m2[1]}
+    if(!r.num){/* linhas fora de ordem: número logo antes de ", São Manuel" em qualquer lugar */
+      const m3=raw.match(new RegExp('([A-Za-z\u00c0-\u00fa .]{0,40}?)\\s(\\d{1,5})\\s*,\\s*('+cn0.split('').join('\\s?')+')','i'));
+      if(m3){r.num=m3[2];const cont=m3[1].trim();if(cont&&cont.split(/\s+/).length<=3&&!RUA.test(cont)&&!nn(r.rua).includes(nn(cont)))r.rua+=' '+cont}
+    }
+  }
+  /* bairro escrito antes da rua na mesma linha: "casa, Jardim Ouro Verde Rua ..." */
+  if(!r.bairro&&li>=0){const L=lines[li]||'',k=L.search(RUA);if(k>0){const pre=L.slice(0,k).split(',').pop().trim();if(/^(jardim|jd|vila|vl|parque|pq|residencial|res|n[u\u00fa]cleo|conjunto|cj|centro|cohab|ch[a\u00e1]cara|distrito|bairro)\b/i.test(pre))r.bairro=pre}}
   /* limpeza: tira cidade, UF, CEP e lixo; se o número ficou grudado na rua, separa */
   const city=(S.city||'São Manuel').split(/[-,\/]/)[0].trim();
   const cityRe=new RegExp('\\s*[-,/]?\\s*('+city.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'|s[aã]o manuel)\\b.*$','i');
