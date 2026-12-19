@@ -449,7 +449,7 @@ function render(){
   if(!tot)$('next').innerHTML=`<div class="empty"><div class="big">Comece pelos endereços</div><div class="sub">Escreva ou fale o endereço no campo acima.</div></div>`;
   else if(!nx)$('next').innerHTML=`<div class="empty"><div class="big">Rota terminada</div><div class="sub">${ok} entregues de ${tot}. Copie o resumo no fim da página.</div></div>`;
   else{
-    $('next').innerHTML=`<span class="tag">${nx.lat!=null?'Parada 1 · ':''}Entrega nº ${nx.num} · ${me&&nx.lat!=null?'próxima da rota':'próxima'}</span>${me&&nx._d!=null?`<span class="km">${fkm(nx._d)}</span>`:''}
+    $('next').innerHTML=`<span class="tag">Parada 1 · próxima</span>${me&&nx._d!=null?`<span class="km">${fkm(nx._d)}</span>`:''}
     <div class="addr">${esc(nx.end)}${pk(nx)}</div>
     <div class="sub">${esc([nx.bairro,nx.nome].filter(Boolean).join(' · '))}</div>
     ${nx.pelocep?`<div class="warn">Achado só pelo CEP (${esc(nx.pelocep)}): confira o endereço</div>`:''}
@@ -466,9 +466,8 @@ function render(){
   }
   const doneL=S.stops.filter(s=>s.status!=='pendente');
   $('list').innerHTML=[...ord,...doneL].map((s,i)=>`<li class="${s.status}">
-    <div class="n">${s.num}</div>
+    <div class="n">${s.status==='pendente'?ord.indexOf(s)+1:'✓'}</div>
     <div>
-      ${s.status==='pendente'&&s.lat!=null?`<div class="st" style="color:var(--ink);font-weight:600">Parada ${ord.filter(x=>x.lat!=null).indexOf(s)+1} no mapa</div>`:''}
       <div class="t">${esc(s.end)}${pk(s)}</div>
       <div class="st">${esc([s.bairro,s.nome,s.fone].filter(Boolean).join(' · '))}${s.status==='pendente'&&s._d!=null&&me?' · '+fkm(s._d):''}</div>
       ${s.status==='pendente'&&s.pelocep?`<div class="st p">Achado pelo CEP (${esc(s.pelocep)}): confira</div>`:''}
@@ -513,7 +512,7 @@ function putStop(st){
   ex.tp=ex.tp||{};for(const k in (st.tp||{}))ex.tp[k]=(ex.tp[k]||0)+st.tp[k];
   if(st.ped){ex.peds=ex.peds||[ex.ped].filter(Boolean);ex.peds.push(st.ped)}
   if(!ex.nome&&st.nome)ex.nome=st.nome;if(!ex.fone&&st.fone)ex.fone=st.fone;if(!ex.cep&&st.cep)ex.cep=st.cep;
-  toast('Mesma casa da entrega nº '+ex.num+': agora são '+ex.pac+' pacotes');return ex;
+  toast('Mesma casa ('+ex.end+'): agora são '+ex.pac+' pacotes');return ex;
 }
 
 /* ===== contas do dia: pacotes, entregas e km ===== */
@@ -632,7 +631,7 @@ $('q').addEventListener('submit',e=>{
   if(old){old.bairro=bairro||old.bairro;if(st.rlat!=null){old.lat=st.rlat;old.lon=st.rlon}}
   else S.ruas.unshift({nome:rua,bairro,lat:st.rlat,lon:st.rlon});
   S.ruas=S.ruas.slice(0,500);
-  pick=null;sugN++;showSug([]);$('q').reset();$('qi').focus();save();render();geocode();if(!mg)toast('Entrega nº '+st.num+' posta');
+  pick=null;sugN++;showSug([]);$('q').reset();$('qi').focus();save();render();geocode();if(!mg)toast('Entrega posta');
 });
 $('bAdd').addEventListener('click',()=>{
   const lines=$('bulk').value.split('\n').map(l=>l.trim()).filter(l=>l.length>3);
@@ -739,7 +738,7 @@ function addOcrCard(file,r,raw){
   const url=URL.createObjectURL(file);
   const dup=r.ped&&(S.stops.find(s=>hasPed(s,r.ped))||[...$('ocr').children].some(x=>x.dataset.ped===r.ped));
   if(r.ped)d.dataset.ped=r.ped;
-  d.innerHTML=`${dup?`<div class="warn" style="margin-top:12px"><b>Esse pacote já está na rota${dup.num?' (entrega nº '+dup.num+')':''}.</b> Não precisa pôr de novo: aperte Descartar.</div>`:''}<img src="${url}" alt="Foto da etiqueta" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;background:#000;margin-top:12px">
+  d.innerHTML=`${dup?`<div class="warn" style="margin-top:12px"><b>Esse pacote já está na rota${dup.end?' ('+esc(dup.end)+')':''}.</b> Não precisa pôr de novo: aperte Descartar.</div>`:''}<img src="${url}" alt="Foto da etiqueta" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;background:#000;margin-top:12px">
    ${!r.rua?'<div class="warn">Não achei a rua na foto. Tire outra bem de perto (só a etiqueta na tela) ou escreva abaixo.</div>':''}
    <label>Transportadora</label><div class="trs" style="display:flex;gap:8px;margin-top:4px"><button type="button" data-tr="jt">J&amp;T</button><button type="button" data-tr="im">iMile</button></div>
    <label>Rua</label><input data-k="rua" value="${esc(r.rua)}">
@@ -757,7 +756,7 @@ $('ocr').addEventListener('click',e=>{
   const b=e.target.closest('[data-o]');if(!b)return;
   const d=b.closest('.oc'),v={};d.querySelectorAll('input[data-k]').forEach(i=>v[i.dataset.k]=i.value.trim());
   if(b.dataset.o==='add'){
-    const pd=d.dataset.ped||'';const du=pd&&S.stops.find(s=>hasPed(s,pd));if(du){toast('Esse pacote já está na rota (nº '+du.num+')');return}
+    const pd=d.dataset.ped||'';const du=pd&&S.stops.find(s=>hasPed(s,pd));if(du){toast('Esse pacote já está na rota ('+du.end+')');return}
     if(!d.dataset.tr){toast('Escolha J&T ou iMile');return}
     if(v.rua.length<3){toast('Escreva a rua');d.querySelector('[data-k=rua]').focus();return}
     if(!v.num){toast('Falta o número (SN se não tiver)');d.querySelector('[data-k=num]').focus();return}
@@ -765,7 +764,7 @@ $('ocr').addEventListener('click',e=>{
     S.lastOcrTr=d.dataset.tr;
     const mg=putStop(st);
     const k=norm(v.rua);if(v.bairro&&!S.ruas.find(x=>norm(x.nome)===k)){S.ruas.unshift({nome:v.rua,bairro:v.bairro});S.ruas=S.ruas.slice(0,500)}
-    save();render();geocode();if(!mg)toast('Entrega nº '+st.num+' posta');
+    save();render();geocode();if(!mg)toast('Entrega posta');
   }
   URL.revokeObjectURL(d._url);d.remove();
 });
@@ -845,8 +844,8 @@ $('copy').addEventListener('click',async()=>{
   const d=new Date(),dt=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');
   const ok=S.stops.filter(s=>s.status==='entregue'),pr=S.stops.filter(s=>s.status==='problema'),pe=S.stops.filter(s=>s.status==='pendente');
   const ds=dayStats();let t=`Rota ${dt}: ${ds.pac} pacotes, ${ds.ok} entregues, ${ds.pr} não entregues, ${kmTx(ds.km)} rodados\nJ&T: ${ds.por.jt} × ${brl(preco('jt'))} = ${brl(ds.por.jt*preco('jt'))}\niMile: ${ds.por.im} × ${brl(preco('im'))} = ${brl(ds.por.im*preco('im'))}\nTotal: ${brl(ds.val)}`;
-  if(pr.length)t+=`\n\nNão entregues:\n`+pr.map(s=>`- Nº ${s.num} ${s.end}${s.bairro?' ('+s.bairro+')':''}: ${s.motivo}`).join('\n');
-  if(pe.length)t+=`\n\nFaltam:\n`+pe.map(s=>`- Nº ${s.num} ${s.end}`).join('\n');
+  if(pr.length)t+=`\n\nNão entregues:\n`+pr.map(s=>`- ${s.end}${s.bairro?' ('+s.bairro+')':''}: ${s.motivo}`).join('\n');
+  if(pe.length)t+=`\n\nFaltam:\n`+pe.map(s=>`- ${s.end}`).join('\n');
   try{await navigator.clipboard.writeText(t);toast('Resumo copiado')}catch(e){$('bulk').value=t;$('bulk').closest('details').open=true;$('bulk').select();toast('Copie o texto na caixa')}
 });
 
@@ -876,7 +875,7 @@ function drawMap(ord){
   pts.forEach((s,i)=>{
     line.push([s.lat,s.lon]);
     L.marker([s.lat,s.lon],{zIndexOffset:i?0:1000,icon:L.divIcon({className:'',html:`<div class="pin${i?'':' nx'}">${i+1}</div>`,iconSize:i?[34,34]:[40,40],iconAnchor:i?[17,17]:[20,20]})})
-     .bindPopup(`<b>Parada ${i+1}</b> (entrega nº ${s.num})${(s.pac||1)>1?' · <b>'+s.pac+' pacotes</b>':''}<br>${esc(s.end)}${s.bairro?'<br>'+esc(s.bairro):''}${s.nome?'<br>'+esc(s.nome):''}`).addTo(ML);
+     .bindPopup(`<b>Parada ${i+1}</b>${(s.pac||1)>1?' · <b>'+s.pac+' pacotes</b>':''}<br>${esc(s.end)}${s.bairro?'<br>'+esc(s.bairro):''}${s.nome?'<br>'+esc(s.nome):''}`).addTo(ML);
   });
   const road=RT.ord&&pts.length&&pts.every(s=>RT.geo[s.id]);
   if(road){
@@ -892,7 +891,7 @@ let aimStop=null;
 function aim(on){$('aim').classList.toggle('on',on);$('aimBar').classList.toggle('on',on);if(!on)aimStop=null}
 function aimFor(s){
   if(!M){toast('Mapa ainda carregando');return}
-  aimStop=s;$('aimTx').textContent='Entrega nº '+s.num+' ('+s.end+'): arraste o mapa até a cruz vermelha ficar em cima da casa do cliente.';
+  aimStop=s;$('aimTx').textContent='Entrega '+s.end+': arraste o mapa até a cruz vermelha ficar em cima da casa do cliente.';
   aim(true);aimStop=s;$('mapS').scrollIntoView({behavior:'smooth'});
   const c=s.lat!=null?s:(S.home||{lat:-22.7311,lon:-48.5706});M.setView([c.lat,c.lon],16);
 }
@@ -908,7 +907,7 @@ $('aimOk').addEventListener('click',()=>{
     /* aprende onde fica a rua */
     const rua=s.end.split(',')[0].trim(),k=norm(rua),o=S.ruas.find(x=>norm(x.nome)===k);
     if(o){o.lat=c.lat;o.lon=c.lng;if(s.bairro)o.bairro=s.bairro}else S.ruas.unshift({nome:rua,bairro:s.bairro,lat:c.lat,lon:c.lng});
-    aim(false);lastKey='';save();render();geocode();toast('Entrega nº '+s.num+' marcada');return}
+    aim(false);lastKey='';save();render();geocode();toast('Entrega marcada');return}
   const c=M.getCenter(),r=$('hR').value.trim(),n=$('hN').value.trim(),b=$('hB').value.trim();
   S.home={lat:c.lat,lon:c.lng,txt:r?[r+(n?', '+n:''),b].filter(Boolean).join(' - '):'marcada no mapa',r,n,b};
   if(!S.city)S.city='São Manuel - SP';aim(false);lastKey='';homeEdit=false;save();showHome();render();toast('Casa salva');
