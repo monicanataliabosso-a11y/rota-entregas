@@ -190,7 +190,7 @@ h1{font-size:30px}
     <div class="row" id="numR" hidden><button type="button" id="numB" style="flex-basis:100%">Ver números pra escrever nos pacotes</button></div>
     <div id="numP" hidden>
       <h2 style="margin-top:14px">Escreva o número em cada pacote</h2>
-      <p class="note">Na ordem das fotos (a ordem do chão). <b style="color:#d93025">Vermelho = J&amp;T</b> · <b style="color:#1a56db">Azul = iMile</b>. O número não muda mais.</p>
+      <p class="note">Na ordem das fotos (a ordem do chão). O número é a ordem da entrega na rota; a cor é a transportadora: <b style="color:#d93025">vermelho = J&amp;T</b>, <b style="color:#1a56db">azul = iMile</b>. O número não muda mais.</p>
       <div id="numL"></div>
       <div class="row"><button type="button" id="numX">Fechar a lista</button><button type="button" class="no" id="numReset">Apagar numeração</button></div>
       <div class="ask" id="numAsk"><div class="row" style="width:100%"><span style="flex-basis:100%;font-weight:600">Apagar os números das entregas que faltam? Só faça isso se ainda não escreveu nos pacotes.</span><button class="no" id="numY">Sim, apagar</button><button id="numN">Não</button></div></div>
@@ -575,8 +575,9 @@ async function finalizar(){
         const c=(a&&a.lat!=null?dist(a,s):0)+(b&&b.lat!=null?dist(s,b):0)-(a&&b&&a.lat!=null&&b.lat!=null?dist(a,b):0);if(c<bc){bc=c;bi=i}}
       seq.splice(bi,0,s.id)}
     seq.push(...sem.map(s=>s.id));S.seq=seq;
-    for(const k of ['jt','im','x']){let n=S.stops.reduce((m,s)=>Math.max(m,(s.rn||{})[k]||0),0);
-      for(const id of seq){const s=byId(id);if(kinds(s).includes(k)&&!(s.rn||{})[k]){s.rn=s.rn||{};s.rn[k]=++n}}}
+    /* uma numeração só, na ordem da rota; a cor diz a transportadora. Mesma casa = mesmo número */
+    let n=S.stops.reduce((m,s)=>Math.max(m,...Object.values(s.rn||{0:0})),0);
+    for(const id of seq){const s=byId(id);if(numbered(s))continue;s.rn=s.rn||{};const ja=Object.values(s.rn)[0];const v=ja??++n;kinds(s).forEach(k=>{if(s.rn[k]==null)s.rn[k]=v})}
     lastFin=need.map(s=>s.id);RT.ord=null;RT.fail=0;lastKey='';save();render();showNums();
     $('finMsg').textContent=sem.length?sem.length+' endereço(s) sem lugar no mapa ficaram no fim da rota: use "Marcar no mapa".':'';
   }finally{finBusy=false;$('fin').textContent='Terminei as fotos: fazer a rota e numerar'}
