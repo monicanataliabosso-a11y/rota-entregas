@@ -347,6 +347,7 @@ function sameStreet(q,r){
   const a=w(q),b=w(r);if(!a.length||!b.length||!a.some(x=>x.length>=4))return false;
   const lev=(x,y)=>{const d=[...Array(y.length+1).keys()];for(let i=1;i<=x.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=y.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(x[i-1]===y[j-1]?0:1));p=t}}return d[y.length]};
   const hit=a.filter(x=>b.some(y=>y===x||(x.length>4&&y.startsWith(x.slice(0,5)))||(x.length>=5&&(lev(x,y)<=2||y.endsWith(x)||(x.length>=6&&y.length>=6&&x.slice(-5)===y.slice(-5)))))).length;
+  if(hit<2&&b.length>=3)return false;/* 1 palavra só (ex.: "Oliveira") não basta pra rua de nome comprido */
   return hit>=Math.min(a.length,b.length)||hit/a.length>=.6;
 }
 async function tq(s){
@@ -652,7 +653,7 @@ function loadTess(){
 async function prep(file,rot,crop){
   let bm=await createImageBitmap(file);
   if(crop){const cw=bm.width*.6,ch=bm.height*.6;bm=await createImageBitmap(bm,(bm.width-cw)/2,(bm.height-ch)/2,cw,ch)}
-  const sc=Math.min(crop?3:1,3200/Math.max(bm.width,bm.height)),w=Math.round(bm.width*sc),h=Math.round(bm.height*sc);
+  const sc=Math.min(3,3200/Math.max(bm.width,bm.height)),w=Math.round(bm.width*sc),h=Math.round(bm.height*sc);
   const c=document.createElement('canvas'),x=c.getContext('2d');
   if(rot%180){c.width=h;c.height=w}else{c.width=w;c.height=h}
   x.translate(c.width/2,c.height/2);x.rotate(rot*Math.PI/180);x.filter='grayscale(1) contrast(1.4)';
@@ -767,7 +768,7 @@ function addOcrCard(file,r,raw){
    <div style="flex:1 1 110px"><label>CEP</label><input data-k="cep" inputmode="numeric" value="${esc(r.cep)}"></div></div>
    <div class="cepbox"></div>
    ${r.ped?`<p class="note" style="margin:6px 0 0">Pedido (QR Code): ${esc(r.ped)}</p>`:''}
-   <details><summary>Ver o texto que o programa leu</summary><p class="note" style="white-space:pre-wrap">${esc(raw)}</p></details>
+   <details><summary>Ver o texto que o programa leu${r.via?' (leitor '+r.via+')':''}</summary><p class="note" style="white-space:pre-wrap">${esc(raw)}</p></details>
    <div class="row"><button class="y" data-o="add">Conferi: pôr na rota</button><button data-o="x">Descartar</button></div>`;
   d._url=url;$('ocr').appendChild(d);trPick(d,r.tr||'');if(r.cep)cepLook(d);
 }
@@ -796,11 +797,14 @@ async function runOcr(){
       $('ocrMsg').textContent='Lendo a etiqueta'+(ocrQ.length?' (faltam '+(ocrQ.length+1)+')':'')+'... a 1ª vez demora um pouco.';
       let w;try{w=await loadTess()}catch(e){$('ocrMsg').textContent='Sem internet pra carregar o leitor de fotos. Tente de novo.';ocrQ=[];break}
       let best=null,bestRaw='',allRaw='';
-      for(const [rot,crop] of [[0,0],[0,1],[90,0],[270,0]]){
+      /* 1º o leitor de texto do próprio celular (Google), se o Chrome tiver; senão o leitor básico */
+      const nat=await nativeText(f);
+      if(nat){allRaw+=nat+'\n';const r=parseLabel(nat);best=r;bestRaw=nat;best.via='celular'}
+      if(!best||!best.rua||!best.num)for(const [rot,crop] of [[0,0],[0,1],[90,0],[270,0]]){
         const {data}=await w.recognize(await prep(f,rot,crop));
         allRaw+=data.text+'\n';const r=parseLabel(data.text);
-        if(!best||(r.rua&&!best.rua)||(r.cep&&!best.cep&&!best.rua)){best=r;bestRaw=data.text}
-        if(r.rua)break;
+        if(!best||(r.rua&&!best.rua)||(r.rua&&r.num&&!best.num)||(r.cep&&!best.cep&&!best.rua)){best=r;bestRaw=data.text;best.via='básico'}
+        if(r.rua&&r.num)break;
       }
       if(best.cep){const c=await viacep(best.cep);
         const cn=(S.city||'').split(/[-,]/)[0].trim();
@@ -853,6 +857,13 @@ $('cvS').addEventListener('click',camShot);
 $('cvX').addEventListener('click',camClose);
 $('cvT').addEventListener('click',()=>{if(!cvS)return;torch=!torch;cvS.getVideoTracks()[0].applyConstraints({advanced:[{torch}]}).catch(()=>{});$('cvT').classList.toggle('y',torch)});
 
+async function nativeText(f){
+  if(!('TextDetector' in window))return '';
+  try{const r=await new TextDetector().detect(await createImageBitmap(f));
+    return r.map(x=>({t:x.rawValue,y:x.boundingBox.top,x:x.boundingBox.left,h:x.boundingBox.height}))
+      .sort((a,b)=>Math.abs(a.y-b.y)<Math.min(a.h,b.h)/2?a.x-b.x:a.y-b.y).map(x=>x.t).join('\n');
+  }catch(e){return ''}
+}
 /* ===== ler pelo CEP (etiqueta dobrada ou cortada): mostra a rua do CEP e o botão pra usar ===== */
 async function cepInfo(cep){
   cep=digits(cep);if(cep.length!==8)return null;
