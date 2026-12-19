@@ -755,8 +755,10 @@ function addOcrCard(file,r,raw){
   d.innerHTML=`${dup?`<div class="warn" style="margin-top:12px"><b>Esse pacote já está na rota${dup.end?' ('+esc(dup.end)+')':''}.</b> Não precisa pôr de novo: aperte Descartar.</div>`:''}<img src="${url}" alt="Foto da etiqueta" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;background:#000;margin-top:12px">
    ${!r.rua?'<div class="warn">Não achei a rua na foto. Tire outra bem de perto (só a etiqueta na tela) ou escreva abaixo.</div>':''}
    <label>Transportadora</label><div class="trs" style="display:flex;gap:8px;margin-top:4px"><button type="button" data-tr="jt">J&amp;T</button><button type="button" data-tr="im">iMile</button></div>
+   ${r.fromCep?'<div class="warn">A rua veio do CEP (o CEP às vezes está errado): confira.</div>':''}
+   ${r.cepRua?`<div class="warn">O CEP é de outra rua: <b>${esc(r.cepRua)}</b>. <button type="button" class="sm" data-cep="${esc(r.cepRua)}" data-cepb="${esc(r.cepBairro)}">Usar a rua do CEP</button></div>`:''}
    <label>Rua</label><input data-k="rua" value="${esc(r.rua)}">
-   <div class="row" style="margin-top:0"><div style="flex:1 1 90px"><label>Número</label><input data-k="num" inputmode="numeric" value="${esc(r.num)}"></div>
+   <div class="row" style="margin-top:0"><div style="flex:1 1 90px"><label>Número</label><input data-k="num" inputmode="numeric" value="${esc(r.num)}" ${r.num?'':'placeholder="Digite" style="border-color:var(--sig);border-width:3px"'}></div>
    <div style="flex:3 1 180px"><label>Bairro</label><input data-k="bairro" value="${esc(r.bairro)}"></div></div>
    <label>Nome</label><input data-k="nome" value="${esc(r.nome)}">
    <div class="row" style="margin-top:0"><div style="flex:2 1 150px"><label>Telefone</label><input data-k="fone" inputmode="tel" value="${esc(r.fone)}"></div>
@@ -767,6 +769,7 @@ function addOcrCard(file,r,raw){
   d._url=url;$('ocr').appendChild(d);trPick(d,r.tr||'');
 }
 $('ocr').addEventListener('click',e=>{
+  const cb=e.target.closest('[data-cep]');if(cb){const d=cb.closest('.oc');d.querySelector('[data-k=rua]').value=cb.dataset.cep;if(cb.dataset.cepb)d.querySelector('[data-k=bairro]').value=cb.dataset.cepb;cb.closest('.warn').remove();toast('Rua do CEP posta');return}
   const b=e.target.closest('[data-o]');if(!b)return;
   const d=b.closest('.oc'),v={};d.querySelectorAll('input[data-k]').forEach(i=>v[i.dataset.k]=i.value.trim());
   if(b.dataset.o==='add'){
@@ -797,7 +800,14 @@ async function runOcr(){
         if(r.rua)break;
       }
       if(best.cep){const c=await viacep(best.cep);
-        if(c){if(c.logradouro&&!best.rua)best.rua=c.logradouro;if(c.bairro&&!best.bairro)best.bairro=c.bairro;
+        const cn=(S.city||'').split(/[-,]/)[0].trim();
+        if(c&&c.logradouro&&(!cn||nn(c.localidade)===nn(cn))){
+          /* CEP só confere/completa: rua lida igual à do CEP = usa o nome certo; vazia = usa a do CEP (avisa); diferente = oferece */
+          if(!best.rua){best.rua=c.logradouro;best.fromCep=1;if(c.bairro&&!best.bairro)best.bairro=c.bairro}
+          else if(sameStreet(best.rua.replace(RUA_T,''),c.logradouro)){best.rua=c.logradouro;if(c.bairro&&!best.bairro)best.bairro=c.bairro}
+          else best.cepRua=c.logradouro, best.cepBairro=c.bairro||'';
+        }
+        if(c){
           if(!S.city&&c.localidade){S.city=c.localidade+' - '+c.uf;save()}}}
       best.ped=await readQR(f);best.tr=detectTr(allRaw)||S.lastOcrTr||'';
       addOcrCard(f,best,bestRaw);
