@@ -280,27 +280,30 @@ const nn=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowe
 const NUMS={'1':'primeiro','7':'sete','9':'nove','15':'quinze','13':'treze','21':'vinte e um','12':'doze','24':'vinte e quatro','25':'vinte e cinco'};
 function sameStreet(q,r){
   const w=x=>nn(x).replace(/\b(rua|r|avenida|av|travessa|tv|alameda|praca|estrada|rodovia|de|da|do|das|dos|e)\b/g,' ').replace(/\b(\d+)\b/g,(m,d)=>NUMS[d]||d).replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(x=>x.length>2);
-  const a=w(q),b=w(r);if(!a.length||!b.length)return false;
-  const hit=a.filter(x=>b.some(y=>y===x||(x.length>4&&y.startsWith(x.slice(0,5))))).length;
+  const a=w(q),b=w(r);if(!a.length||!b.length||!a.some(x=>x.length>=4))return false;
+  const lev=(x,y)=>{const d=[...Array(y.length+1).keys()];for(let i=1;i<=x.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=y.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(x[i-1]===y[j-1]?0:1));p=t}}return d[y.length]};
+  const hit=a.filter(x=>b.some(y=>y===x||(x.length>4&&y.startsWith(x.slice(0,5)))||(x.length>=5&&(lev(x,y)<=2||y.endsWith(x)||(x.length>=6&&y.length>=6&&x.slice(-5)===y.slice(-5)))))).length;
   return hit>=Math.min(a.length,b.length)||hit/a.length>=.6;
 }
 async function tq(s){
   const city=(S.city||'').split(/[-,]/)[0].trim();
-  const q=[s.end,s.bairro,S.city].filter(Boolean).join(', ');
   const c=S.home||S.cc;
-  let u='https://api.tomtom.com/search/2/geocode/'+encodeURIComponent(q)+'.json?key='+TKEY+'&countrySet=BR&limit=5&language=pt-BR';
-  if(c)u+='&lat='+c.lat+'&lon='+c.lon;
-  const r=await fetch(u);if(!r.ok)throw 0;const j=await r.json();
   const rua=s.end.split(',')[0].replace(/\d+/g,'').trim();
-  for(const x of j.results||[]){
-    const a=x.address||{};
-    if(city&&nn(a.municipality)!==nn(city))continue;
-    if(!['Point Address','Address Range','Street','Cross Street'].includes(x.type))continue;
-    if(!sameStreet(rua,a.streetName||''))continue;
-    const g={lat:x.position.lat,lon:x.position.lon};
-    if(x.type==='Street'||x.type==='Cross Street')g.aprox=1;
-    if(c&&dist(c,g)>25)continue;
-    return g;
+  const qs=[[s.end,s.bairro,S.city],[s.end,S.city]].map(a=>a.filter(Boolean).join(', '));
+  for(const q of (s.bairro?qs:[qs[1]])){
+    let u='https://api.tomtom.com/search/2/geocode/'+encodeURIComponent(q)+'.json?key='+TKEY+'&countrySet=BR&limit=5&language=pt-BR';
+    if(c)u+='&lat='+c.lat+'&lon='+c.lon;
+    const r=await fetch(u);if(!r.ok)throw 0;const j=await r.json();
+    for(const x of j.results||[]){
+      const a=x.address||{};
+      if(city&&nn(a.municipality)!==nn(city))continue;
+      if(!['Point Address','Address Range','Street','Cross Street'].includes(x.type))continue;
+      if(!sameStreet(rua,a.streetName||''))continue;
+      const g={lat:x.position.lat,lon:x.position.lon};
+      if(x.type==='Street'||x.type==='Cross Street')g.aprox=1;
+      if(c&&dist(c,g)>25)continue;
+      return g;
+    }
   }
   return null;
 }
@@ -520,14 +523,16 @@ function loadTess(){
     s.onload=async()=>{try{ok(await Tesseract.createWorker('por'))}catch(e){no(e)}};s.onerror=no;document.head.appendChild(s)});
   tess.catch(()=>{tess=null});return tess;
 }
-async function prep(file,rot){
-  const bm=await createImageBitmap(file);
-  const sc=Math.min(1,3200/Math.max(bm.width,bm.height)),w=Math.round(bm.width*sc),h=Math.round(bm.height*sc);
+async function prep(file,rot,crop){
+  let bm=await createImageBitmap(file);
+  if(crop){const cw=bm.width*.6,ch=bm.height*.6;bm=await createImageBitmap(bm,(bm.width-cw)/2,(bm.height-ch)/2,cw,ch)}
+  const sc=Math.min(crop?3:1,3200/Math.max(bm.width,bm.height)),w=Math.round(bm.width*sc),h=Math.round(bm.height*sc);
   const c=document.createElement('canvas'),x=c.getContext('2d');
   if(rot%180){c.width=h;c.height=w}else{c.width=w;c.height=h}
   x.translate(c.width/2,c.height/2);x.rotate(rot*Math.PI/180);x.filter='grayscale(1) contrast(1.4)';
   x.drawImage(bm,-w/2,-h/2,w,h);return c;
 }
+const RUA_T=/^(rua|r\.|av\.?|avenida|travessa|tv\.?|alameda|al\.|estrada|est\.|rodovia|rod\.|pra[cç]a|p[cç]a\.?|largo|viela)\s*/i;
 const RUA=/\b(rua|r\.|av\.?|avenida|travessa|tv\.?|alameda|al\.|estrada|est\.|rodovia|rod\.|pra[cç]a|p[cç]a\.?|largo|viela)\s+\S/i;
 function parseLabel(raw){
   let t=raw.replace(/[|]/g,' ').replace(/[ \t]+/g,' ');
@@ -539,6 +544,27 @@ function parseLabel(raw){
   const cm=t.match(/\b(\d{2})\.?(\d{3})\s?-\s?(\d{3})\b/)||t.match(/\b(\d{2})(\d{3})(\d{3})\b/);
   if(cm)r.cep=cm[1]+cm[2]+cm[3];
   const fm=t.match(/(\+?55\s?)?\(?\d{2}\)?\s?9\s?\d{4}[-\s]?\d{4}/);if(fm)r.fone=fm[0].trim();
+  /* J&T: "Bairro Rua Tal Nome 78, Cidade, SP, CEP" e quebra em 2 linhas: junta tudo depois do nome */
+  let preB='';
+  const dj=lines.findIndex(l=>/destinat[aá]rio|entregar para|para:/i.test(l));
+  if(dj>=0){
+    let ni2=dj+1;const own=lines[dj].replace(/.*(destinat[aá]rio|entregar para|para)\s*:?\s*/i,'');
+    if(/[A-Za-zÀ-ú]{3}/.test(own.replace(/[^A-Za-zÀ-ú ]/g,'')))ni2=dj;
+    const nameL=ni2>dj?lines[ni2]||'':own;
+    const after=lines.slice(ni2+1).filter(l=>!/^(pedido|remetente)/i.test(l));
+    if(!RUA.test(nameL)&&after.length){
+      let blk=after.join(' ').replace(/\s+/g,' ');
+      /* palavra cortada na quebra de linha (ex.: "Sã o Manuel") */
+      const cn=(S.city||'São Manuel').split(/[-,\/]/)[0].trim();
+      blk=blk.replace(new RegExp(cn.split('').filter(ch=>ch!==' ').map(ch=>ch.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s?'),'ig'),cn);
+      const k=blk.search(RUA);
+      if(k>=0){
+        preB=blk.slice(0,k).replace(/(\+?55\s?)?\(?\d{2}\)?\s?9?\s?\d{4}[-\s]?\d{4}/,'').replace(/^[\s,.\-:]+|[\s,.\-:]+$/g,'').trim();
+        preB=preB.replace(/endere[cç]o\s*:?/ig,'').trim();preB=preB.split(/\s*,\s*/).pop().trim();if(preB.length<3||/\d{3}/.test(preB))preB='';
+        lines.splice(ni2+1,lines.length,blk.slice(k));
+      }
+    }
+  }
   let li=lines.findIndex(l=>RUA.test(l));
   /* sem "Rua/Av" escrito: linha tipo "Nome da rua, 123" ou depois de "Endereço:" */
   if(li<0){
@@ -555,17 +581,18 @@ function parseLabel(raw){
     const nm=r.rua.match(/^(.*?)\s+(?:n[º°o.]*\s*)?(\d{1,5}|s\/?n)$/i);
     if(nm){r.rua=nm[1];r.num=nm[2]}
     else if(rest.length){const n=rest[0].match(/^(?:n[º°o.]*\s*)?(\d{1,5}|s\/?n)\b/i);if(n){r.num=n[1];rest=rest.slice(1)}}
-    if(!r.num){const m3=r.rua.match(/^(.*?\D)\s+(?:n[º°o.]*\s*)?(\d{1,5}|s\/?n)\s+(.+)$/i);if(m3){r.rua=m3[1];r.num=m3[2];if(!rest.length)rest=[m3[3]]}}
+    if(!r.num){const m3=r.rua.match(/^(.*?\D)\s+(?:n[º°o.]*\s*)?(\d{1,5}|s\/?n)\s+(.+)$/i);if(m3){r.rua=m3[1];r.num=m3[2];rest=[m3[3],...rest]}}
     rest=rest.map(p=>p.replace(/\b\d{5}-?\d{3}\b.*$/,'').replace(/\s*[-,/]?\s*(s[aã]o manuel|s[aã]o paulo|\bsp\b).*$/i,'').trim()).filter(Boolean);
     rest=rest.filter(p=>!/^(casa|apto?|ap\b|apartamento|bloco|fundos|frente|sala|lote|quadra|qd|lt|comp)/i.test(p)&&!/\d{5}/.test(p)&&!/\b(sp|s[aã]o paulo)\b/i.test(p));
     if(rest[0])r.bairro=rest[0];
     else{const nx=lines[li+1]||'';if(nx&&!/\d{5}|\b(sp|cep)\b/i.test(nx))r.bairro=nx.split(/\s*,\s*|\s+-\s+/)[0]}
   }
+  if(preB)r.bairro=preB;
   const bm=t.match(/bairro[:\s]+([^\n,]+)/i);if(bm)r.bairro=bm[1].trim();
   r.bairro=r.bairro.replace(/^bairro[:\s]*/i,'');
   /* nome: linha logo depois de "destinatário" */
   const ni=lines.findIndex(l=>/destinat[aá]rio|entregar para|para:/i.test(l));
-  if(ni>=0){let n=lines[ni].replace(/.*(destinat[aá]rio|entregar para|para)\s*:?\s*/i,'');if(n.length<3)n=lines[ni+1]||'';n=n.replace(/(\+?55\s?)?\(?\d{2}\)?\s?9?\s?\d{4}[-\s]?\d{4}/,'').trim();if(!RUA.test(n)&&!/\d{4}/.test(n))r.nome=n}
+  if(ni>=0){let n=lines[ni].replace(/.*(destinat[aá]rio|entregar para|para)\s*:?\s*/i,'');if(!/[A-Za-zÀ-ú]{3}/.test(n))n=lines[ni+1]||'';n=n.replace(/(\+?55\s?)?\(?\d{2}\)?\s?9?\s?\d{4}[-\s]?\d{4}/,'').trim();if(!RUA.test(n)&&!/\d{4}/.test(n))r.nome=n}
   /* limpeza: tira cidade, UF, CEP e lixo; se o número ficou grudado na rua, separa */
   const city=(S.city||'São Manuel').split(/[-,\/]/)[0].trim();
   const cityRe=new RegExp('\\s*[-,/]?\\s*('+city.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'|s[aã]o manuel)\\b.*$','i');
@@ -574,6 +601,9 @@ function parseLabel(raw){
   if(!r.num){const m=r.rua.match(/^(.*?\D)[\s,]+(?:n[º°o.]*\s*)?(\d{1,5})\b[\s,-]*(.*)$/i);if(m){r.rua=m[1].replace(/[\s,]+$/,'');r.num=m[2];if(!r.bairro&&m[3])r.bairro=tidy(m[3])}}
   else{const m=r.rua.match(/^(.*?)[\s,]+(?:n[º°o.]*\s*)?\d{1,5}\b.*$/i);if(m&&m[1].length>3)r.rua=m[1]}
   r.bairro=r.bairro.replace(/^(bairro|b\.)[:\s]*/i,'');
+  const clean=x=>x.replace(/[^A-Za-zÀ-ú0-9 .'\/]/g,' ').replace(/\s+/g,' ').replace(/(^|\s)[^A-Za-zÀ-ú0-9\s](?=\s|$)/g,' ').trim();
+  r.rua=clean(r.rua);r.bairro=clean(r.bairro);r.nome=clean(r.nome);
+  if(r.rua&&!/[A-Za-zÀ-ú]{4}/.test(r.rua.replace(RUA_T,''))){r.rua='';r.num=''}
   if(/^s\/?n$/i.test(r.num))r.num='SN';
   return r;
 }
@@ -615,8 +645,8 @@ async function runOcr(){
       $('ocrMsg').textContent='Lendo a etiqueta'+(ocrQ.length?' (faltam '+(ocrQ.length+1)+')':'')+'... a 1ª vez demora um pouco.';
       let w;try{w=await loadTess()}catch(e){$('ocrMsg').textContent='Sem internet pra carregar o leitor de fotos. Tente de novo.';ocrQ=[];break}
       let best=null,bestRaw='';
-      for(const rot of [0,90,270]){
-        const {data}=await w.recognize(await prep(f,rot));
+      for(const [rot,crop] of [[0,0],[0,1],[90,0],[270,0]]){
+        const {data}=await w.recognize(await prep(f,rot,crop));
         const r=parseLabel(data.text);
         if(!best||(r.rua&&!best.rua)||(r.cep&&!best.cep&&!best.rua)){best=r;bestRaw=data.text}
         if(r.rua)break;
