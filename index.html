@@ -139,6 +139,10 @@ h1{font-size:30px}
 .nl img{width:64px;height:64px;object-fit:cover;border-radius:6px;background:#000}
 .nl .rn{min-width:54px;height:54px;font-size:32px}
 .nl .f{font-size:13px;color:var(--mut)}
+#buR .nl{grid-template-columns:auto 1fr;cursor:pointer}
+.cfT{align-self:center;font-weight:700;color:var(--ok)}
+#list li.cf{border-left:6px solid var(--ok);padding-left:8px}
+#list li.achou{outline:4px solid var(--sig);outline-offset:2px;border-radius:10px}
 </style>
 </head>
 <body>
@@ -149,6 +153,12 @@ h1{font-size:30px}
 </div></header>
 
 <main class="w">
+  <section id="buS">
+    <label for="buQ" style="font-weight:700;font-size:18px">🔍 Procurar endereço</label>
+    <input id="buQ" type="search" autocomplete="off" enterkeyhint="search" placeholder="Rua, número, bairro ou nome">
+    <div id="buR" aria-live="polite"></div>
+  </section>
+
   <section id="mapS" class="mapc" hidden>
     <div id="mapW"><div id="map" role="region" aria-label="Mapa com as paradas numeradas"></div><div id="aim"></div>
       <div class="legend"><span><i class="lg" style="background:#d93025;border-radius:4px"></i>J&amp;T</span><span><i class="lg" style="background:#1a56db;border-radius:4px"></i>iMile</span><span><i class="lg hm">⌂</i>Casa</span><span><i style="display:inline-block;width:18px;height:4px;background:#ffc400;vertical-align:middle;margin-right:4px"></i>Até a próxima</span><span><i style="display:inline-block;width:18px;height:4px;background:#2b6cb0;vertical-align:middle;margin-right:4px"></i>Resto da rota</span></div>
@@ -224,6 +234,7 @@ h1{font-size:30px}
     <h2>Ordem da rota</h2>
     <div class="row" style="margin:0 0 10px" hidden><button class="ok" type="button" id="share">Mandar rota pro Vanderson (WhatsApp)</button></div>
     <p class="sub">A rota mais curta saindo da sua casa. O número no círculo é o da entrega.</p>
+    <p class="sub" id="cfN"></p>
     <ol id="list"></ol>
     <div class="row"><a class="b dk" id="route" href="#" target="_blank" rel="noopener">Rota no Google Maps</a></div>
   </section>
@@ -478,6 +489,22 @@ function gpsOn(){
   },{enableHighAccuracy:true,maximumAge:10000,timeout:30000});
 }
 
+/* ===== procurar endereço: aceita escrita parecida (ex.: "Mario Coique" acha "Mário Koike") ===== */
+let buOrd=[],buSel='';
+const som=t=>nn(t).replace(/[^a-z0-9 ]/g,' ').replace(/ph/g,'f').replace(/qu(?=[ei])/g,'k').replace(/ch/g,'x').replace(/h/g,'').replace(/[cq](?![ei])/g,'k').replace(/[cz](?=[ei])|z|ç/g,'s').replace(/y/g,'i').replace(/w/g,'v').replace(/([a-z])\1+/g,'$1').replace(/\s+/g,' ').trim();
+function buscar(){
+  const q=som($('buQ').value),box=$('buR');
+  if(q.length<2&&!/^\d+$/.test(q)){box.innerHTML='';return}
+  const ps=q.split(' ').filter(w=>!/^(rua|r|avenida|av|de|da|do|dos|das|n)$/.test(w));
+  if(!ps.length){box.innerHTML='';return}
+  const r=buOrd.map((s,i)=>({s,i})).filter(({s})=>{const w=som([s.end,s.bairro,s.nome,s.obs,...Object.values(s.rn||{})].join(' ')).split(' ');return ps.every(p=>w.some(x=>/^\d+$/.test(p)?x===p:x.startsWith(p)))});
+  box.innerHTML=r.length?`<p class="note">${r.length} ${r.length>1?'achados':'achado'}. Toque pra ir até ele na lista.</p>`+r.slice(0,15).map(({s,i})=>{
+    const a=i?buOrd[i-1]:null,na=a&&a.status==='pendente'?Object.values(a.rn||{})[0]:null;
+    const st=s.status==='entregue'?'✓ Já entregue':s.status==='problema'?'Não entregue: '+esc(s.motivo):!numbered(s)?'Sem número ainda':s.lat==null?'Mapa não achou: está no fim da rota':na?'Vem depois do '+na:'Próxima entrega';
+    return `<div class="nl" data-ir="${s.id}">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}${pk(s)}</div><div class="f">${esc([s.bairro,s.nome].filter(Boolean).join(' · '))}</div><div class="f"><b>${st}</b></div></div></div>`}).join('')
+    +(r.length>15?'<p class="note">Tem mais: escreva o número da casa.</p>':'')
+   :'<p class="note"><b>Não está na rota.</b> Tente só um pedaço do nome da rua.</p>';
+}
 function render(){
   const tot=S.stops.length,done=S.stops.filter(s=>s.status!=='pendente').length,ok=S.stops.filter(s=>s.status==='entregue').length;
   $('pt').textContent=tot?`${ok} entregues · ${tot-done} faltam`:'Nenhuma parada ainda';
@@ -504,7 +531,8 @@ function render(){
     <div class="row why" id="why-${nx.id}">${MOT.map(m=>`<button class="sm" data-a="mot" data-m="${esc(m)}" data-id="${nx.id}">${esc(m)}</button>`).join('')}</div>`;
   }
   const doneL=S.stops.filter(s=>s.status!=='pendente');
-  $('list').innerHTML=[...ord,...doneL].map((s,i)=>`<li class="${s.status}">
+  buOrd=[...ord,...doneL];
+  $('list').innerHTML=buOrd.map((s,i)=>`<li class="${s.status}${s.cf?' cf':''}${s.id===buSel?' achou':''}" data-li="${s.id}">
     <div class="n rns">${s.status==='pendente'?badges(s):'✓'}</div>
     <div>
       <div class="t">${esc(s.end)}${pk(s)}</div>
@@ -515,9 +543,11 @@ function render(){
       ${s.status==='problema'?`<div class="st p">${esc(s.motivo)} · ${esc(s.hora)}</div>`:''}
       <div class="row">
         <a class="b sm" href="${esc(gm(s))}" target="_blank" rel="noopener">Mapa</a>
-        ${s.status==='pendente'?`<button class="sm${s.fail?' y':''}" data-a="mk" data-id="${s.id}">Marcar no mapa</button>`:''}
-        <button class="sm" data-a="ed" data-id="${s.id}">Editar</button>
-        ${s.status!=='pendente'?`<button class="sm" data-a="re" data-id="${s.id}">Desfazer</button>`:`<button class="sm" data-a="del" data-id="${s.id}">Tirar</button>`}
+        ${s.status==='pendente'&&!s.cf?`<button class="sm ok" data-a="cf" data-id="${s.id}">Conferi ✓</button>`:''}
+        ${s.status==='pendente'&&s.cf?`<span class="cfT">✓ Conferido</span><button class="sm" data-a="uncf" data-id="${s.id}">Destravar</button>`:''}
+        ${s.status==='pendente'&&!s.cf?`<button class="sm${s.fail?' y':''}" data-a="mk" data-id="${s.id}">Marcar no mapa</button>`:''}
+        ${s.cf&&s.status==='pendente'?'':`<button class="sm" data-a="ed" data-id="${s.id}">Editar</button>`}
+        ${s.cf&&s.status==='pendente'?'':s.status!=='pendente'?`<button class="sm" data-a="re" data-id="${s.id}">Desfazer</button>`:`<button class="sm" data-a="del" data-id="${s.id}">Tirar</button>`}
       </div>
     </div></li>`).join('');
   const p=ord.slice(0,10),r=$('route');
@@ -526,7 +556,8 @@ function render(){
     r.href='https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(full(dest))+(way?'&waypoints='+encodeURIComponent(way):'');
     r.textContent=p.length>1?`Próximas ${p.length} no Maps`:'Última no Maps';r.hidden=false;
   }else r.hidden=true;
-  drawMap(ord);
+  {const c=ord.filter(s=>s.cf).length;$('cfN').textContent=ord.length?'Conferidos: '+c+' de '+ord.length+' que faltam entregar':''}
+  drawMap(ord);buscar();
   const nf=S.stops.filter(s=>s.status==='pendente'&&!numbered(s)).length;
   $('finR').hidden=!nf;if(!finBusy)$('fin').textContent='Terminei as fotos: fazer a rota e numerar ('+nf+(nf>1?' paradas)':' parada)');
   $('numR').hidden=!S.stops.some(s=>s.rn&&s.status==='pendente');
@@ -650,6 +681,8 @@ document.body.addEventListener('click',e=>{
   else if(a==='mot'){s.status='problema';s.motivo=b.dataset.m;s.hora=hora();toast('Anotado: '+s.motivo)}
   else if(a==='re'){s.status='pendente';delete s.motivo;delete s.hora;delete s.km;if(S.lastV&&S.lastV.id===s.id)S.lastV=null}
   else if(a==='del'){S.stops=S.stops.filter(x=>x!==s);toast('Parada tirada')}
+  else if(a==='cf'){s.cf=1;toast('Conferido: travado na rota')}
+  else if(a==='uncf'){delete s.cf;toast('Destravado')}
   else if(a==='mk'){aimFor(s);return}
   else if(a==='ed'){editId=s.id;$('fe').value=s.end;$('fb').value=s.bairro||'';$('fn').value=s.nome||'';$('ff').value=s.fone||'';$('fo').value=s.obs||'';$('edS').hidden=false;$('edS').scrollIntoView({behavior:'smooth'});return}
   save();render();
@@ -1160,6 +1193,10 @@ $('share').addEventListener('click',async()=>{
   document.querySelector('main').prepend(box);
   box.querySelector('#rY').onclick=()=>{box.remove();go()};box.querySelector('#rN').onclick=()=>box.remove();
 })();
+$('buQ').addEventListener('input',buscar);
+$('buR').addEventListener('click',e=>{const d=e.target.closest('[data-ir]');if(!d)return;
+  const li=document.querySelector('[data-li="'+d.dataset.ir+'"]');if(!li)return;
+  buSel=d.dataset.ir;document.querySelectorAll('.achou').forEach(x=>x.classList.remove('achou'));li.classList.add('achou');$('buQ').blur();li.scrollIntoView({behavior:'smooth',block:'center'})});
 showHome();
 try{localStorage.removeItem(K+'-gps')}catch(e){}
 geocode();
