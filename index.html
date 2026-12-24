@@ -140,6 +140,13 @@ h1{font-size:30px}
 .nl .rn{min-width:54px;height:54px;font-size:32px}
 .nl .f{font-size:13px;color:var(--mut)}
 #baW:has(#baS[hidden]){display:none}
+.ba{border-top:1px solid var(--line)}
+.ba summary{display:grid;grid-template-columns:100px 1fr 20px;gap:10px;align-items:center;padding:14px 0;cursor:pointer;list-style:none;min-height:48px}
+.fold .ba summary:after{content:'▼';font-size:14px;color:var(--mut)}
+.fold .ba[open] summary:after{content:'▲';font-size:14px}
+.ba summary::-webkit-details-marker{display:none}
+.ba .f{font-size:13px;color:var(--mut)}
+#baL .nl{grid-template-columns:auto 1fr auto;cursor:pointer}
 #buR .nl{grid-template-columns:auto 1fr;cursor:pointer}
 .cfT{align-self:center;font-weight:700;color:var(--ok)}
 #list li.cf{border-left:6px solid var(--ok);padding-left:8px}
@@ -159,7 +166,7 @@ h1{font-size:30px}
     <input id="buQ" type="search" autocomplete="off" enterkeyhint="search" placeholder="Rua, número, bairro ou nome">
     <div id="buR" aria-live="polite"></div>
   </section>
-  <section id="baW"><details class="fold" id="baS" hidden><summary>Ordem dos bairros</summary><p class="note">Da sua casa pra longe. O número é o que vai no pacote.</p><div id="baL"></div></details></section>
+  <section id="baW"><details class="fold" id="baS" hidden><summary>Ordem dos bairros</summary><p class="note">Toque no bairro pra ver os pacotes. Toque no endereço pra ir até ele na lista.</p><div id="baL"></div></details></section>
 
   <section id="mapS" class="mapc" hidden>
     <div id="mapW"><div id="map" role="region" aria-label="Mapa com as paradas numeradas"></div><div id="aim"></div>
@@ -625,11 +632,14 @@ function loteF(){
   }
   S.ac=[...ja,ID];save();lastKey='';render();
 }
+const baAb=new Set();
 /* resumo: bairros na ordem da rota, com os números de cada um */
 function bairros(ord){
   const d=$('baS');d.hidden=!(S.seq&&S.seq.length&&ord.length);if(d.hidden)return;if(S.vb)d.open=true;
   const r=[];ord.forEach(s=>{const b=s.bairro||'Sem bairro',u=r[r.length-1];if(u&&norm(u.b)===norm(b))u.l.push(s);else r.push({b,l:[s]})});
-  $('baL').innerHTML=r.map(x=>{const i=etq(x.l[0])||'?',f=etq(x.l[x.l.length-1])||'?';return `<div class="nl" style="grid-template-columns:96px 1fr"><b>${esc(i===f?i:i+' a '+f)}</b><div>${esc(x.b)} <span class="f">(${x.l.length})</span></div></div>`}).join('');
+  $('baL').innerHTML=r.map(x=>{const i=etq(x.l[0])||'?',f=etq(x.l[x.l.length-1])||'?',k=x.l[0].id,c=x.l.filter(s=>s.cf).length;
+    return `<details class="ba" data-ba="${k}"${baAb.has(k)?' open':''}><summary><b>${esc(i===f?i:i+' a '+f)}</b><span>${esc(x.b)} <span class="f">${x.l.length} parada${x.l.length>1?'s':''}${c?' · '+c+' conferida'+(c>1?'s':''):''}</span></span></summary>`
+      +x.l.map(s=>`<div class="nl" data-ir="${s.id}">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}${pk(s)}</div><div class="f">${esc([s.nome,s.obs].filter(Boolean).join(' · '))}</div></div>${s.cf?'<span class="cfT">✓</span>':`<button class="sm ok" data-a="cf" data-id="${s.id}">Conferi</button>`}</div>`).join('')+'</details>'}).join('');
 }
 /* o que mudou de lugar: fica na tela até tocar em Entendi, mesmo fechando a página */
 function mostraMud(){
@@ -1350,9 +1360,11 @@ $('share').addEventListener('click',async()=>{
 })();
 $('buQ').addEventListener('input',buscar);
 $('baS').addEventListener('toggle',()=>{if(!$('baS').open&&S.vb){delete S.vb;save()}});
-$('buR').addEventListener('click',e=>{const d=e.target.closest('[data-ir]');if(!d)return;
+$('baL').addEventListener('toggle',e=>{const k=e.target.dataset.ba;if(!k)return;e.target.open?baAb.add(k):baAb.delete(k)},true);
+const irAte=e=>{if(e.target.closest('[data-a]'))return;const d=e.target.closest('[data-ir]');if(!d)return;
   const li=document.querySelector('[data-li="'+d.dataset.ir+'"]');if(!li)return;
-  buSel=d.dataset.ir;document.querySelectorAll('.achou').forEach(x=>x.classList.remove('achou'));li.classList.add('achou');$('buQ').blur();li.scrollIntoView({behavior:'smooth',block:'center'})});
+  buSel=d.dataset.ir;document.querySelectorAll('.achou').forEach(x=>x.classList.remove('achou'));li.classList.add('achou');$('buQ').blur();li.scrollIntoView({behavior:'smooth',block:'center'})};
+$('buR').addEventListener('click',irAte);$('baL').addEventListener('click',irAte);
 showHome();acertos();encaixeFim();loteE();loteF();mostraMud();
 try{localStorage.removeItem(K+'-gps')}catch(e){}
 geocode();
