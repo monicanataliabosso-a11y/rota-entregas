@@ -496,7 +496,7 @@ function mover(s){
   const r=prompt('Entregar '+s.end+' depois de qual número? (0 = agora, antes de todos)');if(r==null)return false;
   return encaixar(s,r);
 }
-function encaixar(s,r){
+function encaixar(s,r,pos){
   const n=r.trim().toUpperCase().replace(/\s+/g,'');if(!/^\d+[A-Z]?$/.test(n)){toast('Escreva o número. Exemplo: 21');return false}
   const al0=n==='0'?null:S.stops.find(x=>x!==s&&etq(x)===n);
   if(n!=='0'&&!al0){toast('Não achei o número '+n);return false}
@@ -507,23 +507,26 @@ function encaixar(s,r){
     const c=gr.reduce((m,x)=>Math.max(m,x.lt.charCodeAt(x.lt.length-1)),64)+1;if(c>90){toast('Já tem letras demais no '+bs);return false}
     [al0,...gr].forEach(x=>{if(q.indexOf(x.id)>q.indexOf(al.id))al=x});s.lt=bs+String.fromCharCode(c)}
   q.splice((al?q.indexOf(al.id):-1)+1,0,s.id);S.seq=q;
-  /* sem lugar no mapa ou longe do vizinho (mapa errou a rua): usa o lugar do vizinho */
-  if(al&&al.lat!=null&&(s.lat==null||dist(s,al)>1)){s.lat=al.lat;s.lon=al.lon;s.aprox=1;delete s.fail}
+  /* sem lugar no mapa (ou pos = mapa errou a rua): usa o lugar do vizinho */
+  if(al&&al.lat!=null&&(s.lat==null||(pos&&dist(s,al)>1))){s.lat=al.lat;s.lon=al.lon;s.aprox=1;delete s.fail}
   RT.ord=null;RT.fail=0;lastKey='';toast(al?'Escreva '+s.lt+' no pacote':'Agora é a próxima entrega');return true;
 }
 /* acertos de ordem feitos de fora: só números, nenhum dado de cliente. Roda uma vez; conferido não é tocado */
 function acertos(){
-  const LOTE='im24',ID='24-12-a',L=[[172,'26',1],[191,'26',1],[190,'26',1],[196,'73'],[195,'55'],['novo','4']];
-  if(S.ac===ID||!S.seq||!S.stops.some(s=>s.id.startsWith(LOTE)))return;
+  /* [número, depois de qual, refaz se já tem letra, mapa errou o lugar] */
+  const LOTE='im24',LS={'24-12-a':[[172,'26',1,1],[191,'26',1,1],[190,'26',1,1],[196,'73'],[195,'55'],['novo','4',0,1]],
+    '24-12-b':[102,63,64,65,66,189,188,57].map(n=>[n,'38',1])};
+  const ja=[].concat(S.ac||[]),IDS=Object.keys(LS).filter(k=>!ja.includes(k)),L=IDS.flatMap(k=>LS[k]);
+  if(!IDS.length||!S.seq||!S.stops.some(s=>s.id.startsWith(LOTE)))return;
   const feito=[],nao=[];
-  for(const [n,d,forca] of L){
+  for(const [n,d,forca,pos] of L){
     let s;if(n==='novo'){const m=S.stops.filter(x=>!x.id.startsWith(LOTE)&&x.status==='pendente');if(m.length!==1)continue;s=m[0]}
     else s=S.stops.find(x=>x.id.startsWith(LOTE)&&Object.values(x.rn||{}).includes(n));
     if(!s||s.status!=='pendente'||(s.lt&&!forca))continue;
     if(s.cf){nao.push(s);continue}
-    const era=etq(s)||'?';if(encaixar(s,d))feito.push([era,s]);
+    const era=etq(s)||'?';if(encaixar(s,d,pos))feito.push([era,s]);
   }
-  S.ac=ID;save();lastKey='';render();
+  S.ac=[...ja,...IDS];save();lastKey='';render();
   if(!feito.length&&!nao.length)return;
   const b=document.createElement('section');b.className='next';
   b.innerHTML='<h2>Ordem acertada</h2><p class="sub">Escreva nestes pacotes:</p>'+feito.map(([e,s])=>`<div class="nl" style="grid-template-columns:auto 1fr">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}</div><div class="f">era o ${esc(e)}</div></div></div>`).join('')
