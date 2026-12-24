@@ -166,6 +166,7 @@ h1{font-size:30px}
     <input id="buQ" type="search" autocomplete="off" enterkeyhint="search" placeholder="Rua, número, bairro ou nome">
     <div id="buR" aria-live="polite"></div>
   </section>
+  <section id="rcS" hidden></section>
   <section id="baW"><details class="fold" id="baS" hidden><summary>Ordem dos bairros</summary><p class="note">Toque no bairro pra ver os pacotes. Toque no endereço pra ir até ele na lista.</p><div id="baL"></div></details></section>
 
   <section id="mapS" class="mapc" hidden>
@@ -337,7 +338,7 @@ async function roadRoute(){
     for(let i=0;i<geo.length;i+=LIM){
       const g0=geo.slice(i,i+LIM),fim=i+LIM>=geo.length;
       const pts=[de,...g0,...(fim?[ini]:[])].map(x=>x.lat.toFixed(6)+','+x.lon.toFixed(6)).join(':');
-      const u='https://api.tomtom.com/routing/1/calculateRoute/'+pts+'/json?key='+TKEY+'&travelMode=motorcycle&routeType=fastest'+(geo.length>1&&!fixa?'&computeBestOrder=true':'');
+      const u='https://api.tomtom.com/routing/1/calculateRoute/'+pts+'/json?key='+TKEY+'&travelMode=car&routeType=fastest'+(geo.length>1&&!fixa?'&computeBestOrder=true':'');
       const r=await fetch(u);if(!r.ok)throw 0;const j=await r.json();
       let sq=g0.slice();
       if(j.optimizedWaypoints){sq=[];j.optimizedWaypoints.forEach(w=>sq[w.optimizedIndex]=g0[w.providedIndex])}
@@ -358,7 +359,7 @@ function order(){
   /* rota numerada: ordem fixa (S.seq); pacotes ainda sem número vão no fim */
   if(S.seq&&S.seq.length){
     const sq=S.seq.map(byId).filter(s=>s&&s.status==='pendente'),rest=p.filter(s=>!sq.includes(s));
-    const all=[...sq.filter(s=>s.lat!=null),...rest.filter(s=>s.lat!=null),...sq.filter(s=>s.lat==null),...rest.filter(s=>s.lat==null)];
+    const all=[...sq,...rest.filter(s=>s.lat!=null),...rest.filter(s=>s.lat==null)];
     let prev=ini;all.forEach(s=>{if(s.lat==null){s._d=null;return}s._d=prev?(RT.km[s.id]!=null&&RT.prev[s.id]===(prev.id||'h')?RT.km[s.id]:dist(prev,s)):null;prev=s});
     if(ini&&!RT.busy)setTimeout(roadRoute,0);
     return all;
@@ -516,17 +517,14 @@ function renum(){
   seguir(parseInt(etq(byId(S.seq[u])),10)||0,u);
 }
 /* endereço posto à mão numa rota já numerada: entra sozinho no melhor lugar */
-function autoEncaixe(){
+function autoEncaixe(lista){
   if(!S.seq||!S.seq.length)return;
-  const nov=S.stops.filter(s=>s.mao&&s.status==='pendente'&&!S.seq.includes(s.id)&&(s.lat!=null||s.fail));if(!nov.length)return;
+  const nov=(lista||S.stops.filter(s=>s.mao)).filter(s=>s.status==='pendente'&&!S.seq.includes(s.id)&&(s.lat!=null||s.fail));if(!nov.length)return;
   const msg=[];
   for(const s of nov){
-    const f=S.seq.map(byId).filter(x=>x&&x.status==='pendente'&&etq(x)),g=f.filter(x=>x.lat!=null);let al=null,como='';
-    if(s.lat!=null&&g.length){let bc=Infinity;
-      g.forEach((a,i)=>{const b=g[i+1]||S.home,c=dist(a,s)+(b?dist(s,b)-dist(a,b):0);if(c<bc){bc=c;al=a}});if(s.aprox)como='O mapa achou só a rua: confira o lugar.'}
-    else if(s.bairro){const k=norm(s.bairro);al=f.filter(x=>norm(x.bairro)===k).pop()||null;como='O mapa não achou: pus junto do mesmo bairro. Confira.'}
-    if(!al){al=f[f.length-1];como='O mapa não achou: ficou no fim. Use "Mudar ordem".'}
-    if(al&&encaixar(s,etq(al)))msg.push([s,como]);
+    const sem=s.lat==null,v=vizinho(s,S.seq);if(!v.al)continue;
+    const como=sem?(v.bz?'O mapa não achou: pus junto do mesmo bairro. Confira.':'O mapa não achou e o bairro não está na rota: ficou no fim. Use "Mudar ordem".'):s.aprox?'O mapa achou só a rua: confira o lugar.':'';
+    if(encaixar(s,etq(v.al))){s.bz=v.bz||s.bairro||'Sem bairro';msg.push([s,como])}
   }
   if(!msg.length)return;
   renum();msg.forEach(([s])=>delete s.ant);save();lastKey='';render();
@@ -537,14 +535,14 @@ function autoEncaixe(){
 }
 function encaixar(s,r,pos){
   const n=r.trim().toUpperCase().replace(/\s+/g,'');if(!/^\d+[A-Z]?$/.test(n)){toast('Escreva o número. Exemplo: 21');return false}
-  const al0=n==='0'?null:S.stops.find(x=>x!==s&&etq(x)===n),antes=etq(s);
+  const al0=n==='0'?null:(S.stops.find(x=>x!==s&&x.status==='pendente'&&etq(x)===n)||S.stops.find(x=>x!==s&&etq(x)===n)),antes=etq(s);
   if(n!=='0'&&!al0){toast('Não achei o número '+n);return false}
   if(!numbered(s)){const m=S.stops.reduce((m,x)=>Math.max(m,...Object.values(x.rn||{0:0})),0)+1;s.rn=s.rn||{};const v=Object.values(s.rn)[0]??m;kinds(s).forEach(k=>{if(s.rn[k]==null)s.rn[k]=v})}
   /* entra no fim do grupo: 21, 21A, 21B... */
   const q=S.seq.filter(i=>i!==s.id);let al=al0;
   if(al0){const bs=n.replace(/[A-Z]$/,''),gr=S.stops.filter(x=>x!==s&&x.lt&&x.lt.replace(/[A-Z]$/,'')===bs);
     const c=gr.reduce((m,x)=>Math.max(m,x.lt.charCodeAt(x.lt.length-1)),64)+1;if(c>90){toast('Já tem letras demais no '+bs);return false}
-    [al0,...gr].forEach(x=>{if(q.indexOf(x.id)>q.indexOf(al.id))al=x});s.lt=bs+String.fromCharCode(c);if(S.trv&&antes&&antes!==s.lt)s.hs=[...(s.hs||[]),antes]}
+    [al0,...gr].forEach(x=>{if(q.indexOf(x.id)>q.indexOf(al.id))al=x});s.lt=bs+String.fromCharCode(c);if(antes&&antes!==s.lt){s.hs=[antes,...(s.hs||[])];s.hc=0}}
   q.splice((al?q.indexOf(al.id):-1)+1,0,s.id);S.seq=q;
   /* sem lugar no mapa (ou pos = mapa errou a rua): usa o lugar do vizinho */
   if(al&&al.lat!=null&&(s.lat==null||(pos&&dist(s,al)>1))){s.lat=al.lat;s.lon=al.lon;s.aprox=1;delete s.fail}
@@ -564,109 +562,67 @@ function seguir(ini,pos){
   }
   return muda.length?{de,ate:c,n:muda.length,fx:dep.filter(x=>x.cf&&x.status==='pendente').length}:null;
 }
-/* acertos de ordem feitos de fora: só números, nenhum dado de cliente. Roda uma vez; conferido não é tocado */
-function acertos(){
-  /* [número, depois de qual, refaz se já tem letra, mapa errou o lugar] */
-  const LOTE='im24',LS={'24-12-a':[[172,'26',1,1],[191,'26',1,1],[190,'26',1,1],[196,'73'],[195,'55'],['novo','4',0,1]],
-    '24-12-b':[102,63,64,65,66,189,188,57].map(n=>[n,'38',1]),
-    '24-12-c':[['seguir',38]]};
-  const ja=[].concat(S.ac||[]),IDS=Object.keys(LS).filter(k=>!ja.includes(k)),L=IDS.flatMap(k=>LS[k]);
-  if(!IDS.length||!S.seq||!S.stops.some(s=>s.id.startsWith(LOTE)))return;
-  const feito=[],nao=[];let sg=null;
-  for(const [n,d,forca,pos] of L){
-    if(n==='seguir'){sg=seguir(d);continue}
-    let s;if(n==='novo'){const m=S.stops.filter(x=>!x.id.startsWith(LOTE)&&x.status==='pendente');if(m.length!==1)continue;s=m[0]}
-    else s=S.stops.find(x=>x.id.startsWith(LOTE)&&Object.values(x.rn||{}).includes(n));
-    if(!s||s.status!=='pendente'||(s.lt&&!forca))continue;
-    if(s.cf){nao.push(s);continue}
-    const era=etq(s)||'?';if(encaixar(s,d,pos))feito.push([era,s]);
-  }
-  S.ac=[...ja,...IDS];save();lastKey='';render();
-  if(!feito.length&&!nao.length&&!sg)return;
-  const b=document.createElement('section');b.className='next';
-  b.innerHTML='<h2>Ordem acertada</h2>'+(sg?`<p class="sub"><b>Do ${sg.de} ao ${sg.ate} a numeração agora é seguida, sem letra.</b> Vale o número novo: ache o pacote pela lupa.${sg.fx?' '+sg.fx+' já conferido(s) ficaram com o número que tinham.':''}</p>`:'')+(feito.length?'<p class="sub">Escreva nestes pacotes:</p>':'')+feito.map(([e,s])=>`<div class="nl" style="grid-template-columns:auto 1fr">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}</div><div class="f">era o ${esc(e)}</div></div></div>`).join('')
-    +(nao.length?'<p class="note"><b>Não mexi, porque você já conferiu:</b> '+nao.map(s=>esc(etq(s)+' '+s.end)).join('; ')+'</p>':'')+'<div class="row"><button class="y" type="button">Entendi</button></div>';
-  document.querySelector('main').prepend(b);b.querySelector('button').onclick=()=>b.remove();
-}
-/* parada que ficou no fim e tem que entrar depois de um número: 1 candidata = encaixa; mais de 1 = ela toca na certa */
-function encaixeFim(){
-  const ID='24-12-d',ALVO='36',FIXA='im2496',ja=[].concat(S.ac||[]);
-  if(ja.includes(ID)||!S.seq||!S.stops.some(s=>s.id===FIXA)||!S.stops.some(s=>etq(s)===ALVO))return;
-  const fim=()=>{S.ac=[...ja,ID];save();lastKey='';render()};
-  const c=S.stops.filter(s=>s.status==='pendente'&&!s.lt&&(s.id===FIXA||!s.id.startsWith('im24')));
-  if(!c.length||S.stops.some(s=>s.lt===ALVO+'A')){fim();return}
-  const b=document.createElement('section');b.className='next';
-  const pronto=s=>{const era=etq(s)||'?';if(!encaixar(s,ALVO))return;fim();
-    b.innerHTML=`<h2>Encaixado depois do ${ALVO}</h2><div class="nl" style="grid-template-columns:auto 1fr">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}</div><div class="f">era o ${esc(era)}</div></div></div><div class="row"><button class="y" type="button">Entendi</button></div>`;
-    b.querySelector('button').onclick=()=>b.remove()};
-  if(c.length===1&&!c[0].cf)pronto(c[0]);
-  else{
-    b.innerHTML=`<h2>Qual destes é o ${ALVO}A?</h2><p class="sub">Toque no endereço certo. Ele entra na fila depois do ${ALVO}.</p>`+c.map(s=>`<div class="row"><button type="button" class="y" data-q="${s.id}" style="flex-basis:100%;text-align:left">${esc(s.end)}${s.bairro?' · '+esc(s.bairro):''} (${esc(etq(s)||'?')})</button></div>`).join('')+'<div class="row"><button type="button" data-q="">Nenhum destes</button></div>';
-    b.onclick=e=>{const k=e.target.closest('[data-q]');if(!k)return;const s=k.dataset.q&&byId(k.dataset.q);if(s)pronto(s);else{fim();b.remove()}};
-  }
-  document.querySelector('main').prepend(b);
-}
-/* bairros que vêm antes do centro: entram logo depois do nº 39, nesta ordem */
-function loteE(){
-  const ID='24-12-e',ja=[].concat(S.ac||[]);if(ja.includes(ID)||!S.seq||!ja.includes('24-12-c'))return;
-  const l=[179,145,170,0,64,44,139,28].map(n=>byId('im24'+n)).filter(s=>s&&s.status==='pendente'&&!s.cf);
-  if(l.length&&S.stops.some(s=>etq(s)==='39'&&!l.includes(s))){
-    const era={};l.forEach(s=>era[s.id]=etq(s));
-    const ok=l.filter(s=>encaixar(s,'39'));renum();ok.forEach(s=>s.ant=era[s.id]);
-    S.mud=[...new Set([...(S.mud||[]),...ok.map(s=>s.id)])];
-  }
-  S.ac=[...ja,ID];save();lastKey='';render();
-}
-/* ordem refeita por região (perto de casa primeiro, cada bairro de uma vez); até o 39 e os conferidos não mudam */
-function loteF(){
-  const ID='24-12-f',ja=[].concat(S.ac||[]);if(ja.includes(ID)||!S.seq||!ja.includes('24-12-e'))return;
-  const a=S.stops.find(s=>etq(s)==='39');
-  if(a){
-    let p=S.seq.indexOf(a.id);const fx=x=>!x||x.cf||x.status!=='pendente';
-    while(p+1<S.seq.length&&fx(byId(S.seq[p+1])))p++;
-    const cab=S.seq.slice(0,p+1),res=S.seq.slice(p+1),nova=[179,145,170,0,64,67,40,20,69,84,154,124,155,182,86,2,79,95,18,37,97,68,128,27,112,9,44,139,28,61,24,132,174,103,123,1,161,76,100,17,165,147,4,153,59,194,180,195,190,142,171,131,189,176,117,162,25,137,163,113,167,73,57,108,36,77,47,87,7,22,129,75,192,173,65,63,88,46,134,60,54,136,11,56,39,70,105,26,16,38,23,53,90,51,110,13,164,127,12,187,89,172,111,72,151,21,42,99,49,34,31,80,191,152,144,14,130,177,158,91,71,185,30,175,58,74,5,81,150,126,143,135,168,94,78,45,102,92,52,33,62,19,169,125,66,116,114,118,146,178,10,159,157].map(n=>'im24'+n).filter(i=>res.includes(i));
-    res.forEach((id,i)=>{if(nova.includes(id))return;const k=res.slice(0,i).reverse().find(x=>nova.includes(x));if(k&&id!=='im2496')nova.splice(nova.indexOf(k)+1,0,id);else nova.push(id)});
-    S.seq=[...cab,...nova];S.anc=S.seq[p];
-    nova.map(byId).forEach(s=>{if(s&&!fx(s)&&s.lt)delete s.lt});
-    seguir(parseInt(etq(byId(S.anc)),10)||39,p);S.stops.forEach(s=>{if(nova.includes(s.id))delete s.ant});
-    delete S.mud;S.vb=1;RT.ord=null;RT.fail=0;
-  }
-  S.ac=[...ja,ID];save();lastKey='';render();
-}
 const baAb=new Set();
 /* resumo: bairros na ordem da rota, com os números de cada um */
 function bairros(ord){
   const d=$('baS');d.hidden=!(S.seq&&S.seq.length&&ord.length);if(d.hidden)return;if(S.vb)d.open=true;
-  const r=[];ord.forEach(s=>{const b=s.bairro||'Sem bairro',u=r[r.length-1];if(u&&norm(u.b)===norm(b))u.l.push(s);else r.push({b,l:[s]})});
+  const r=[];ord.forEach(s=>{const b=s.bz||s.bairro||'Sem bairro',u=r[r.length-1];if(u&&norm(u.b)===norm(b))u.l.push(s);else r.push({b,l:[s]})});
   $('baL').innerHTML=r.map(x=>{const i=etq(x.l[0])||'?',f=etq(x.l[x.l.length-1])||'?',k=x.l[0].id,c=x.l.filter(s=>s.cf).length;
     return `<details class="ba" data-ba="${k}"${baAb.has(k)?' open':''}><summary><b>${esc(i===f?i:i+' a '+f)}</b><span>${esc(x.b)} <span class="f">${x.l.length} parada${x.l.length>1?'s':''}${c?' · '+c+' conferida'+(c>1?'s':''):''}</span></span></summary>`
       +x.l.map(s=>`<div class="nl" data-ir="${s.id}">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}${pk(s)}</div><div class="f">${esc([s.nome,s.obs].filter(Boolean).join(' · '))}</div>${foi(s)}</div>${s.cf?'<span class="cfT">✓</span>':`<button class="sm ok" data-a="cf" data-id="${s.id}">Conferi</button>`}</div>`).join('')+'</details>'}).join('');
 }
-/* números que cada parada já teve hoje (só números) e trava: daqui pra frente nada renumera sozinho */
-function historico(){
-  if(S.trv||![].concat(S.ac||[]).includes('24-12-f'))return;
-  const H={"142":"39 47 55","100":"40 48 56","195":"41 49 57","180":"42 50 58","194":"43 51 59","59":"44 52 60","153":"45 53 61","4":"46 54 62","147":"47 55 63","165":"48 56 64","17":"49 57 65","161":"50 58 66","1":"51 59 67","123":"52 60 68","103":"53 61 69","174":"54 62 70","24":"55 63 71","76":"56 65 73","61":"57 38H 46 54","190":"58 66 74","171":"59 67 75","44":"60 68 39F 45","139":"61 69 39G 46","28":"62 70 39H 47","9":"63 38B 40 48","112":"38C 41 49","27":"65 38D 42 50","128":"66 38E 43 51","64":"67 71 39E","0":"68 72 39D","170":"69 73 39C","145":"70 74 39B","179":"71 75 39A","77":"72 76","7":"73 77","137":"74 79","163":"75 80","113":"76 81","167":"77 82","47":"78 83","87":"79 84","75":"80 85","129":"81 86","22":"82 87","36":"83 88","108":"84 89","57":"85 90","73":"86 91","25":"87 92","131":"88 93","189":"89 94","176":"90 95","117":"91 96","162":"92 97","65":"93 98","173":"94 99","63":"95 100","88":"96 101","46":"97 102","134":"98 103","60":"99 104","54":"100 105","136":"101 106","83":"102 38A","23":"103 107","70":"104 108","39":"105 109","56":"106 110","11":"107 111","105":"108 112","26":"109 113","16":"110 114","38":"111 115","53":"112 116","90":"113 117","51":"114 118","110":"115 119","13":"116 120","164":"117 121","127":"118 122","12":"119 123","187":"120 124","89":"121 125","172":"122 126","111":"123 127","72":"124 128","151":"125 129","21":"126 130","42":"127 131","99":"128 132","49":"129 133","34":"130 134","31":"131 135","14":"132 136","144":"133 137","152":"134 138","80":"135 139","191":"136 140","175":"137 141","58":"138 142","30":"139 143","74":"140 144","5":"141 145","81":"142 146","185":"143 147","71":"144 148","91":"145 149","158":"146 150","130":"147 151","177":"148 152","150":"149 153","126":"150 154","143":"151 155","52":"152 156","33":"153 157","92":"154 158","102":"155 159","135":"156 160","168":"157 161","94":"158 162","78":"159 163","45":"160 164","62":"161 165","178":"162 166","19":"163 167","169":"164 168","125":"165 169","66":"166 170","116":"167 171","114":"168 173","118":"169 174","146":"170 175","10":"171 176","182":"173 177","155":"174 178","124":"175 179","67":"176 180","40":"177 181","86":"178 182","79":"179 183","2":"180 184","154":"181 185","84":"182 186","69":"183 187","20":"184 188","18":"185 189","95":"186 192","37":"187 193","97":"188 38G 45 53","68":"189 38F 44 52","157":"194","159":"193 195","96":"194 196","132":"55A 64 72","192":"73A 78"};
-  S.stops.forEach(s=>{const h=H[s.id.slice(4)];if(s.id.startsWith('im24')&&h)s.hs=h.split(' ').filter(x=>x!==etq(s))});
-  S.trv=1;save();render();
+/* s.hs = números que podem estar escritos no pacote; s.hc = era conferido (número certo) */
+const foi=s=>!s.hs||!s.hs.length||s.cf?'':s.hc&&s.hs[0]===etq(s)?'<div class="f"><b>O número continua o mesmo</b></div>':`<div class="f">No pacote ${s.hc?'está':'pode estar'} <b>${esc(s.hs.join(' ou '))}</b> → escreva <b>${esc(etq(s))}</b></div>`;
+/* ROTA DE CARRO: cada bairro uma vez só, do perto pro longe. Só ids e nome de bairro, nenhum dado de cliente */
+const RC={lote:'im24',sem:[122, 41, 119, 192, 96, 132],z:[["Irmãos Innocênti",[55,109]],["Jardim Ouro Verde",[82,115,184,93,160,133,106]],["Tancredo Neves (Cohab)",[15,50,138,98,140,29,186,3,119,41,122,32,85,141,193,107,148,6,121,166]],["Manacás",[124]],["Bertozzo",[155]],["Bom Pastor II",[182]],["Bom Pastor I",[86,79,2]],["Ragozo",[69,84,154]],["Parque Recreio",[20,40,67]],["Alvorada",[8,101,188]],["Vicentes",[181,149]],["Novo Dínkel",[120]],["Dínkel II",[104,35,183,145,179]],["Dínkel I",[170]],["Recanto Ouro Verde",[0,64]],["Chácara Saltinho",[43,96]],["Vila Industrial",[48,156]],["CECAP",[28,139,44]],["Ipiranga",[9,112,27,128,68]],["Estoril",[97]],["Santo Antônio",[18,95,37]],["Residencial Eldorado",[61]],["Chácara São João",[24,132]],["Centro",[76,161,1,123,12,127,51,153,4,147,165,17,100,190,171,142,195,180,194,59]],["Jardim Brasil",[131]],["Vila Rica",[25,73,57,108,36,77,47,87,167,113,163,137]],["Prof. Innocênti",[75,22,7,129,192,173,65,63,88,46]],["São Geraldo",[162,117,189,176,134,60,54,136]],["Jardim Eldorado",[83]],["Santa Terezinha",[11]],["Álvaro Melão",[56,39,70,105,26,16,38,23]],["Caauby",[53,90]],["Canepele",[110,13]],["Santa Helena",[164]],["Açaí",[187]],["Conquista",[174,103,89,172]],["Nova Conquista",[151,72,111]],["Nova Conquista III",[21,42,99,49,34]],["Hélio Aguiar",[31]],["Zanotel",[80,191]],["Santa Mônica",[152,175,58,30,91,158,144,14,130,177,71,185,74,5,81]],["Oitis",[150,126,143]],["Santa Filomena (Aparecida)",[135,168]],["Santo Antônio (Aparecida)",[94,78,45]],["Centro de Aparecida",[102,92,52,33,62,19]],["Vila Ayres",[169,125,66,116,114,118,146]],["Ana Vitória",[178,10]],["Distrito Industrial Geraldo",[159]],["Distrito Industrial II",[157]]]};
+const temRC=()=>RC.z.reduce((n,g)=>n+g[1].filter(i=>byId(RC.lote+i)).length,0)>=50;
+const chave=b=>norm(b).replace(/\(.*$/,'').replace(/\b(jardim|jd|vila|vl|residencial|res|nucleo habitacional|conjunto habitacional|bairro|parque|pq)\b/g,' ').replace(/\s+/g,' ').trim();
+/* bairro da rota (s.bz) pra uma parada nova: mesmo nome de bairro; nome repetido ou vazio = o mais perto */
+function acharBz(s,ids){
+  const f=ids.map(byId).filter(x=>x&&x!==s&&x.status==='pendente'&&(x.bz||x.bairro)),k=chave(s.bairro||'');
+  let c=k?f.filter(x=>chave(x.bairro||'')===k):[];const mesmo=c.length>0;
+  if(!mesmo){if(s.lat==null)return null;c=f.filter(x=>x.lat!=null&&(!k||dist(s,x)<.15))}
+  if(!c.length)return null;
+  if(mesmo){const ex=c.filter(x=>norm(x.bairro)===norm(s.bairro));if(ex.length&&s.lat==null)c=ex}
+  if(s.lat!=null){const g=c.filter(x=>x.lat!=null);if(g.length)c=[g.reduce((a,b)=>dist(s,b)<dist(s,a)?b:a)]}
+  return c[0].bz||c[0].bairro;
 }
-/* pedido dela: a parada conferida como 178 no meio da sequência ganha a letra do número anterior (só ela) */
-function acerto178(){
-  if(!S.trv||S.a178)return;const s=byId('im24155');S.a178=1;
-  if(s&&s.status==='pendente'&&etq(s)==='178'){
-    const a=S.seq.slice(0,S.seq.indexOf(s.id)).map(byId).filter(Boolean).pop();
-    if(a&&etq(a)&&encaixar(s,etq(a))){delete s.cf;s.ant='178';S.mud=[...(S.mud||[]),s.id]}
-  }
-  save();lastKey='';render();
+/* depois de quem entra: dentro do bairro dele; bairro que não existe na rota entra ENTRE dois bairros, nunca no meio de um */
+function vizinho(s,ids){
+  const o=ids.map(byId).filter(x=>x&&x!==s&&x.status==='pendente');if(!o.length)return {al:null,bz:null};
+  const zb=x=>x.bz||x.bairro||'',bz=acharBz(s,ids);let c=o.map((a,i)=>[a,o[i+1]]);
+  c=bz!=null?c.filter(([a])=>zb(a)===bz):c.filter(([a,b])=>!b||zb(a)!==zb(b));
+  if(s.lat==null||!c.some(([a])=>a.lat!=null))return {al:c[c.length-1][0],bz};
+  let m=null,mc=Infinity;for(const [a,b] of c){if(a.lat==null)continue;const f=b&&b.lat!=null?b:S.home,k=dist(a,s)+(f?dist(s,f)-dist(a,f):0);if(k<mc){mc=k;m=a}}
+  return {al:m,bz};
 }
-const foi=s=>s.hs&&s.hs.length?`<div class="f">já foi ${esc(s.hs.join(' e '))}</div>`:'';
-/* o que mudou de lugar: fica na tela até tocar em Entendi, mesmo fechando a página */
-function mostraMud(){
-  const m=(S.mud||[]).map(byId).filter(s=>s&&s.status==='pendente');if(!m.length)return;
-  const o=S.seq.map(byId).filter(x=>x&&x.status==='pendente');m.sort((a,b)=>o.indexOf(a)-o.indexOf(b));
-  const a=o[o.indexOf(m[0])-1],b=document.createElement('section');b.className='next';
-  b.innerHTML=`<h2>Mudou de lugar</h2><p class="sub">${a?'Vem logo depois do <b>'+esc(etq(a))+'</b>. ':''}Os números de baixo seguem a sequência. O que você conferiu não mudou.</p>`+m.map(s=>`<div class="nl" style="grid-template-columns:auto 1fr">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}</div><div class="f">${esc(s.bairro||'')} · era o ${esc(s.ant||'?')}</div></div></div>`).join('')+'<div class="row"><button class="y" type="button">Entendi</button></div>';
-  document.querySelector('main').prepend(b);b.querySelector('button').onclick=()=>{delete S.mud;save();render();b.remove()};
+function comecarZero(){
+  if(S.rz||!temRC())return;
+  const {bkp,hist,...resto}=S;S.bkp=JSON.stringify(resto);
+  const seq=[];RC.z.forEach(([n,ids])=>ids.forEach(i=>{const s=byId(RC.lote+i);if(s&&s.status==='pendente'){s.bz=n;seq.push(s.id)}}));
+  RC.sem.forEach(i=>{const s=byId(RC.lote+i),k=s?seq.indexOf(s.id):-1;if(k<0)return;const v=seq.slice(0,k).reverse().map(byId).find(x=>x.lat!=null&&!RC.sem.includes(+x.id.slice(4)));if(v){s.lat=v.lat;s.lon=v.lon;s.aprox=1;delete s.fail}});
+  S.stops.filter(s=>s.status==='pendente'&&!seq.includes(s.id)).forEach(s=>{const v=vizinho(s,seq);s.bz=v.bz||s.bairro||'Sem bairro';seq.splice(v.al?seq.indexOf(v.al.id)+1:seq.length,0,s.id);
+    if(s.lat==null&&v.al&&v.al.lat!=null){s.lat=v.al.lat;s.lon=v.al.lon;s.aprox=1;delete s.fail}});
+  seq.map(byId).forEach((s,i)=>{const e=etq(s);s.hc=s.cf?1:0;s.hs=(s.cf?[e]:[e,...(s.hs||[])]).filter((x,k,l)=>x&&l.indexOf(x)===k);
+    s.rn={};kinds(s).forEach(k=>s.rn[k]=i+1);delete s.lt;delete s.cf;delete s.ant});
+  S.seq=seq;S.rz=1;S.trv=1;S.vb=1;delete S.mud;delete S.anc;baAb.clear();RT.ord=null;RT.fail=0;lastKey='';save();render();rotaCarro();toast('Rota nova pronta: de 1 a '+seq.length);
+  $('baW').scrollIntoView({behavior:'smooth'});
 }
+function voltarRota(){
+  if(!S.bkp)return;const a=JSON.parse(S.bkp),ids=new Set(a.stops.map(s=>s.id));
+  a.stops.forEach(s=>{const x=byId(s.id);if(x&&x.status!=='pendente')Object.assign(s,{status:x.status,hora:x.hora,motivo:x.motivo,km:x.km})});
+  a.stops.push(...S.stops.filter(s=>!ids.has(s.id)));a.hist=S.hist;a.lastV=S.lastV;if(a.hist===undefined)delete a.hist;
+  Object.keys(S).forEach(k=>delete S[k]);Object.assign(S,a);baAb.clear();RT.ord=null;RT.fail=0;lastKey='';save();render();rotaCarro();toast('Voltou pra rota anterior');
+}
+function rotaCarro(){
+  const d=$('rcS');d.hidden=!(S.seq&&S.seq.length&&temRC());if(d.hidden)return;
+  if(S.rz){d.innerHTML='<p class="note">Rota nova de carro ligada. Os números não mudam mais.</p><div class="row"><button type="button" class="sm" id="rcV">Voltar pra rota anterior</button></div>';
+    $('rcV').onclick=()=>{if(confirm('Voltar pra rota anterior? Os números novos somem.'))voltarRota()};return}
+  let n=0;const l=RC.z.map(([b,ids])=>{const q=ids.filter(i=>{const s=byId(RC.lote+i);return s&&s.status==='pendente'}).length;if(!q)return '';const a=n+1;n+=q;return `<div class="nl" style="grid-template-columns:96px 1fr"><b>${q>1?a+' a '+n:a}</b><div>${esc(b)}</div></div>`}).join('');
+  d.innerHTML='<h2>Rota nova de carro</h2><p class="sub">Cada bairro uma vez só, do perto da sua casa pro longe. Nada muda até você tocar no botão.</p><div class="row"><button type="button" class="y" id="rcB">Começar do zero</button></div><p class="note">Todos os números mudam, até os conferidos. Dá pra voltar atrás.</p><details class="fold"><summary>Ver a ordem dos bairros</summary>'+l+'</details>';
+  $('rcB').onclick=comecarZero;
+}
+const limpaTrava=()=>['trv','rz','bkp','anc','ac','a178','mud','vb'].forEach(k=>delete S[k]);
 let buOrd=[],buSel='';
 const som=t=>nn(t).replace(/[^a-z0-9 ]/g,' ').replace(/ph/g,'f').replace(/qu(?=[ei])/g,'k').replace(/ch/g,'x').replace(/h/g,'').replace(/[cq](?![ei])/g,'k').replace(/[cz](?=[ei])|z|ç/g,'s').replace(/y/g,'i').replace(/w/g,'v').replace(/([a-z])\1+/g,'$1').replace(/\s+/g,' ').trim();
 function buscar(){
@@ -679,7 +635,7 @@ function buscar(){
   if(/^\d+[a-z]?$/.test(q))r.sort((a,b)=>(etq(b.s).toLowerCase()===q)-(etq(a.s).toLowerCase()===q)||velho(b.s)-velho(a.s));
   box.innerHTML=r.length?`<p class="note">${r.length} ${r.length>1?'achados':'achado'}. Toque pra ir até ele na lista.</p>`+r.slice(0,15).map(({s,i})=>{
     const a=i?buOrd[i-1]:null,na=a&&a.status==='pendente'?etq(a):'';
-    const st=s.status==='entregue'?'✓ Já entregue':s.status==='problema'?'Não entregue: '+esc(s.motivo):!numbered(s)?'Sem número ainda':s.lat==null?'Mapa não achou: está no fim da rota':na?'Vem depois do '+na:'Próxima entrega';
+    const st=s.status==='entregue'?'✓ Já entregue':s.status==='problema'?'Não entregue: '+esc(s.motivo):!numbered(s)?'Sem número ainda':s.lat==null?'Mapa não achou: confira o lugar':na?'Vem depois do '+na:'Próxima entrega';
     return `<div class="nl" data-ir="${s.id}">${badges(s)}<div>${velho(s)?`<div style="color:var(--bad);font-weight:700">Já foi ${esc(q.toUpperCase())}. Agora é ${esc(etq(s))}: corrija no pacote</div>`:foi(s)}<div style="font-weight:700">${esc(s.end)}${pk(s)}</div><div class="f">${esc([s.bairro,s.nome].filter(Boolean).join(' · '))}</div><div class="f"><b>${st}</b></div></div></div>`}).join('')
     +(r.length>15?'<p class="note">Tem mais: escreva o número da casa.</p>':'')
    :'<p class="note"><b>Não está na rota.</b> Tente só um pedaço do nome da rua.</p>';
@@ -717,7 +673,6 @@ function render(){
       <div class="t">${esc(s.end)}${pk(s)}</div>
       <div class="st">${esc([s.bairro,s.nome,s.fone].filter(Boolean).join(' · '))}${s.status==='pendente'&&s._d!=null&&me?' · '+fkm(s._d):''}</div>
       ${s.status==='pendente'?foi(s):''}
-      ${s.status==='pendente'&&(S.mud||[]).includes(s.id)?'<div class="st p"><b>Mudou de lugar</b></div>':''}
       ${s.status==='pendente'&&s.pelocep?`<div class="st p">Achado pelo CEP (${esc(s.pelocep)}): confira</div>`:''}
       ${s.status==='pendente'&&s.lat==null?`<div class="st p">${s.fail?'Não achei no mapa: aperte Marcar no mapa':'Procurando no mapa...'}</div>`:''}
       ${s.status==='entregue'?`<div class="st">Entregue às ${esc(s.hora)}</div>`:''}
@@ -777,7 +732,7 @@ function heurOrder(list,ini){
 async function tomOrder(list,ini){
   if(!TKEY||!ini||list.length<2||list.length>148)return null;
   try{const pts=[ini,...list,ini].map(x=>x.lat.toFixed(6)+','+x.lon.toFixed(6)).join(':');
-    const j=await (await fetch('https://api.tomtom.com/routing/1/calculateRoute/'+pts+'/json?key='+TKEY+'&travelMode=motorcycle&routeType=fastest&computeBestOrder=true')).json();
+    const j=await (await fetch('https://api.tomtom.com/routing/1/calculateRoute/'+pts+'/json?key='+TKEY+'&travelMode=car&routeType=fastest&computeBestOrder=true')).json();
     if(!j.optimizedWaypoints)return null;const o=[];j.optimizedWaypoints.forEach(w=>o[w.optimizedIndex]=list[w.providedIndex]);return o}catch(e){return null}
 }
 let finBusy=false,lastFin=[];
@@ -786,6 +741,7 @@ async function finalizar(){
   const pend=S.stops.filter(s=>s.status==='pendente'),need=pend.filter(s=>!numbered(s));
   if(!need.length){toast('Não tem pacote novo pra numerar');return}
   if(busy||pend.some(s=>s.lat==null&&!s.fail)){toast('Espere: ainda procurando endereços no mapa');geocode();return}
+  if(S.trv&&S.seq&&S.seq.length){autoEncaixe(need);showNums();return}/* rota travada: novo entra no bairro dele, com letra */
   finBusy=true;$('fin').textContent='Fazendo a rota...';
   try{
     const ini=S.home||me;
@@ -1256,13 +1212,13 @@ $('numB').addEventListener('click',showNums);
 $('numX').addEventListener('click',()=>{$('numP').hidden=true});
 $('numReset').addEventListener('click',()=>{const c=S.stops.filter(s=>s.cf&&s.status==='pendente').length;if(c){toast('Travado: '+c+' conferido(s). Destrave antes de apagar');return}$('numAsk').classList.add('on')});
 $('numN').addEventListener('click',()=>$('numAsk').classList.remove('on'));
-$('numY').addEventListener('click',()=>{S.stops.forEach(s=>{if(s.status==='pendente'){delete s.rn;delete s.lt}});S.seq=null;RT.ord=null;lastKey='';save();render();$('numAsk').classList.remove('on');$('numP').hidden=true;toast('Numeração apagada')});
+$('numY').addEventListener('click',()=>{S.stops.forEach(s=>{if(s.status==='pendente'){delete s.rn;delete s.lt;delete s.bz}});limpaTrava();S.seq=null;RT.ord=null;lastKey='';save();render();$('numAsk').classList.remove('on');$('numP').hidden=true;toast('Numeração apagada')});
 $('clr').addEventListener('click',()=>$('clrAsk').classList.add('on'));
 $('clrN').addEventListener('click',()=>$('clrAsk').classList.remove('on'));
 $('clrY').addEventListener('click',()=>{
   if(S.stops.some(s=>s.status!=='pendente')){const d=new Date(),ds=dayStats();S.hist=S.hist||[];
     S.hist.unshift({dia:String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear(),pac:ds.pac,ok:ds.ok,pr:ds.pr,km:+ds.km.toFixed(1),jt:ds.por.jt,im:ds.por.im,val:+ds.val.toFixed(2)});S.hist=S.hist.slice(0,400)}
-  S.stops=[];S.lastV=null;S.seq=null;S.fotoN=0;RT.ord=null;$('numP').hidden=true;save();render();$('clrAsk').classList.remove('on');toast('Rota apagada')});
+  limpaTrava();S.stops=[];S.lastV=null;S.seq=null;S.fotoN=0;RT.ord=null;$('numP').hidden=true;save();render();rotaCarro();$('clrAsk').classList.remove('on');toast('Rota apagada')});
 $('city').addEventListener('change',e=>{S.city=e.target.value.trim();S.stops.forEach(s=>{if(s.status==='pendente'){delete s.lat;delete s.lon;delete s.fail}});save();render();geocode()});
 
 /* ===== mapa (OpenStreetMap) com paradas numeradas na ordem da rota ===== */
@@ -1370,8 +1326,8 @@ $('share').addEventListener('click',async()=>{
   let o;try{o=await unpack(m[1])}catch(e){toast('Link da rota com defeito');return}
   const n=o.s.length,pend=S.stops.filter(s=>s.status==='pendente').length;
   const go=()=>{
-    S.stops=o.s.map(x=>({id:x.i||uid(),num:x.n,status:'pendente',end:x.e,bairro:x.b,nome:x.m,fone:x.f,obs:x.o,...(x.rn?{rn:x.rn}:{}),...(x.tp?{tp:x.tp}:{}),pac:x.pc||1,...(x.la!=null?{lat:x.la,lon:x.lo}:{})}));S.seq=o.q||null;RT.ord=null;
-    if(o.h)S.home=o.h;if(o.c)S.city=o.c;lastKey='';save();showHome();render();geocode();toast('Rota recebida: '+n+' entregas');scrollTo({top:0});
+    limpaTrava();S.stops=o.s.map(x=>({id:x.i||uid(),num:x.n,status:'pendente',end:x.e,bairro:x.b,nome:x.m,fone:x.f,obs:x.o,...(x.rn?{rn:x.rn}:{}),...(x.z?{bz:x.z}:{}),...(x.tp?{tp:x.tp}:{}),pac:x.pc||1,...(x.la!=null?{lat:x.la,lon:x.lo}:{})}));S.seq=o.q||null;if(o.q)S.trv=1;RT.ord=null;
+    if(o.h)S.home=o.h;if(o.c)S.city=o.c;lastKey='';save();showHome();render();rotaCarro();geocode();toast('Rota recebida: '+n+' entregas');scrollTo({top:0});
   };
   if(!pend){go();return}
   const box=document.createElement('section');box.className='next';
@@ -1386,7 +1342,7 @@ const irAte=e=>{if(e.target.closest('[data-a]'))return;const d=e.target.closest(
   const li=document.querySelector('[data-li="'+d.dataset.ir+'"]');if(!li)return;
   buSel=d.dataset.ir;document.querySelectorAll('.achou').forEach(x=>x.classList.remove('achou'));li.classList.add('achou');$('buQ').blur();li.scrollIntoView({behavior:'smooth',block:'center'})};
 $('buR').addEventListener('click',irAte);$('baL').addEventListener('click',irAte);
-showHome();acertos();encaixeFim();loteE();loteF();historico();acerto178();mostraMud();
+showHome();rotaCarro();
 try{localStorage.removeItem(K+'-gps')}catch(e){}
 geocode();
 }
