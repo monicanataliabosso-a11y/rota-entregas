@@ -130,7 +130,8 @@ h1{font-size:30px}
 .trs button.on{background:var(--sig);border-color:var(--sig);color:#16181d}
 .tg{display:inline-block;border:1.5px solid currentColor;border-radius:7px;padding:0 6px;font-size:.72em;font-weight:700;margin-left:6px;vertical-align:middle;white-space:nowrap}
 .rn{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 6px;border-radius:9px;color:#fff;font:700 21px "Barlow Condensed",sans-serif;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
-.rn-jt{background:#d93025}.rn-im{background:#1a56db}.rn-x{background:#6b7280}
+.rn-jt{background:#d93025}.rn-im{background:#1a56db}.rn-ex{background:#7b2cbf}
+.rx{background:#7b2cbf;border-color:#7b2cbf;color:#fff}.rn-x{background:#6b7280}
 .rns{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
 .n.rns{width:auto;height:auto;background:none;border-radius:0}
 .pinw{display:flex;gap:2px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
@@ -149,7 +150,7 @@ h1{font-size:30px}
 #baL .nl{grid-template-columns:auto 1fr auto;cursor:pointer}
 #buR .nl{grid-template-columns:auto 1fr;cursor:pointer}
 .cfT{align-self:center;font-weight:700;color:var(--ok)}
-#list.f-falta li.cf,#list.f-falta li:not(.pendente),#list.f-cf li:not(.cf),#list.f-cf li:not(.pendente){display:none!important}
+#list.f-falta li.cf,#list.f-falta li:not(.pendente),#list.f-cf li:not(.cf),#list.f-cf li:not(.pendente),#list.f-ex li:not(.ex),#list.f-ex li:not(.pendente){display:none!important}
 .flt{margin:8px 0 12px}.flt>button{flex:1 1 90px;min-height:48px;font-size:15px;padding:6px 8px}
 #list li.cf{border-left:6px solid var(--ok);padding-left:8px}
 #list li.achou{outline:4px solid var(--sig);outline-offset:2px;border-radius:10px}
@@ -169,11 +170,12 @@ h1{font-size:30px}
     <div id="buR" aria-live="polite"></div>
   </section>
   <section id="rcS" hidden></section>
+  <section id="exS" hidden><button type="button" class="rx" id="exB" style="width:100%">+ Pacote de acréscimo</button><p class="note">Pacote que chegou e não estava na lista. Entra na rota em roxo, no bairro dele, sem mudar nenhum número.</p></section>
   <section id="baW"><details class="fold" id="baS" hidden><summary>Ordem dos bairros</summary><p class="note">Toque no bairro pra ver os pacotes. Toque no endereço pra ir até ele na lista.</p><div class="row flt"></div><div id="baL"></div></details></section>
 
   <section id="mapS" class="mapc" hidden>
     <div id="mapW"><div id="map" role="region" aria-label="Mapa com as paradas numeradas"></div><div id="aim"></div>
-      <div class="legend"><span><i class="lg" style="background:#d93025;border-radius:4px"></i>J&amp;T</span><span><i class="lg" style="background:#1a56db;border-radius:4px"></i>iMile</span><span><i class="lg hm">⌂</i>Casa</span><span><i style="display:inline-block;width:18px;height:4px;background:#ffc400;vertical-align:middle;margin-right:4px"></i>Até a próxima</span><span><i style="display:inline-block;width:18px;height:4px;background:#2b6cb0;vertical-align:middle;margin-right:4px"></i>Resto da rota</span></div>
+      <div class="legend"><span><i class="lg" style="background:#d93025;border-radius:4px"></i>J&amp;T</span><span><i class="lg" style="background:#1a56db;border-radius:4px"></i>iMile</span><span><i class="lg" style="background:#7b2cbf;border-radius:4px"></i>Acréscimo</span><span><i class="lg hm">⌂</i>Casa</span><span><i style="display:inline-block;width:18px;height:4px;background:#ffc400;vertical-align:middle;margin-right:4px"></i>Até a próxima</span><span><i style="display:inline-block;width:18px;height:4px;background:#2b6cb0;vertical-align:middle;margin-right:4px"></i>Resto da rota</span></div>
     </div>
     <div class="row" id="aimBar"><span style="flex-basis:100%;font-weight:600" id="aimTx">Arraste o mapa até a cruz vermelha ficar em cima da sua casa. Dois dedos aproximam.</span><button class="ok" type="button" id="aimOk">Salvar aqui</button><button type="button" id="aimNo">Cancelar</button></div>
     <div class="row mb"><button class="y" type="button" id="full">Tela cheia</button><button type="button" id="fit">Ver todas</button></div>
@@ -212,12 +214,12 @@ h1{font-size:30px}
     <div class="row" id="numR" hidden><button type="button" id="numB" style="flex-basis:100%">Ver números pra escrever nos pacotes</button></div>
     <div id="numP" hidden>
       <h2 style="margin-top:14px">Escreva o número em cada pacote</h2>
-      <p class="note">Na ordem das fotos (a ordem do chão). O número é a ordem da entrega na rota; a cor é a transportadora: <b style="color:#d93025">vermelho = J&amp;T</b>, <b style="color:#1a56db">azul = iMile</b>. O número não muda mais.</p>
+      <p class="note">Na ordem das fotos (a ordem do chão). O número é a ordem da entrega na rota; a cor é a transportadora: <b style="color:#d93025">vermelho = J&amp;T</b>, <b style="color:#1a56db">azul = iMile</b>, <b style="color:#7b2cbf">roxo = Acréscimo</b>. O número não muda mais.</p>
       <div id="numL"></div>
       <div class="row"><button type="button" id="numX">Fechar a lista</button><button type="button" class="no" id="numReset">Apagar numeração</button></div>
       <div class="ask" id="numAsk"><div class="row" style="width:100%"><span style="flex-basis:100%;font-weight:600">Apagar os números das entregas que faltam? Só faça isso se ainda não escreveu nos pacotes.</span><button class="no" id="numY">Sim, apagar</button><button id="numN">Não</button></div></div>
     </div>
-    <details class="fold"><summary>Digitar endereço</summary>
+    <details class="fold" id="digD"><summary>Digitar endereço</summary>
     <form id="q">
       <label for="qc">CEP (opcional: já preenche a rua e o bairro)</label>
       <input id="qc" autocomplete="off" inputmode="numeric" placeholder="18650-000">
@@ -229,7 +231,7 @@ h1{font-size:30px}
         <div style="flex:1 1 90px"><label for="qn">Número</label><input id="qn" autocomplete="off" inputmode="numeric" enterkeyhint="next" placeholder="120"></div>
         <div style="flex:3 1 180px"><label for="qb">Bairro</label><input id="qb" autocomplete="off" enterkeyhint="done" placeholder="Bairro"></div>
       </div>
-      <label>Transportadora</label><div id="qt"><div class="trs" style="display:flex;gap:8px;margin-top:4px"><button type="button" data-tr="jt">J&amp;T</button><button type="button" data-tr="im">iMile</button></div></div>
+      <label>Transportadora</label><div id="qt"><div class="trs" style="display:flex;gap:8px;margin-top:4px"><button type="button" data-tr="jt">J&amp;T</button><button type="button" data-tr="im">iMile</button><button type="button" data-tr="ex">Acréscimo</button></div></div>
       <div class="row"><button class="y" type="submit">Pôr na rota</button></div>
       <p class="note">Toque na rua certa da lista: o bairro vem junto. Sem número: escreva SN.</p>
     </form>
@@ -567,10 +569,10 @@ function seguir(ini,pos){
 }
 const baAb=new Set();
 /* filtro de conferência: vale pros bairros e pra lista ao mesmo tempo e fica guardado */
-const passa=s=>S.flt==='falta'?!s.cf:S.flt==='cf'?!!s.cf:true;
+const passa=s=>S.flt==='falta'?!s.cf:S.flt==='cf'?!!s.cf:S.flt==='ex'?!!tpOf(s).ex:true;
 function filtros(ord){
   const c=ord.filter(s=>s.cf).length;
-  const B=[['falta','Falta conferir',ord.length-c],['cf','Conferidos',c],['','Todos',ord.length]];
+  const B=[['falta','Falta conferir',ord.length-c],['cf','Conferidos',c],['','Todos',ord.length]],nx=ord.filter(s=>tpOf(s).ex).length;if(nx)B.push(['ex','Acréscimo',nx]);else if(S.flt==='ex')delete S.flt;
   document.querySelectorAll('.flt').forEach(d=>{d.hidden=!ord.length;d.innerHTML=B.map(([k,n,q])=>{const on=(S.flt||'')===k;return `<button type="button" data-flt="${k}" class="${on?'y':''}" aria-pressed="${on}">${n} (${q})</button>`}).join('')+(S.flt&&!ord.some(passa)?`<p class="note" style="flex-basis:100%">${S.flt==='falta'?'Tudo conferido.':'Nada conferido ainda.'}</p>`:'')});
   $('list').className=ord.length&&S.flt?'f-'+S.flt:'';
 }
@@ -680,7 +682,7 @@ function render(){
   }
   const doneL=S.stops.filter(s=>s.status!=='pendente');
   buOrd=[...ord,...doneL];
-  $('list').innerHTML=buOrd.map((s,i)=>`<li class="${s.status}${s.cf?' cf':''}${s.id===buSel?' achou':''}" data-li="${s.id}">
+  $('list').innerHTML=buOrd.map((s,i)=>`<li class="${s.status}${s.cf?' cf':''}${tpOf(s).ex?' ex':''}${s.id===buSel?' achou':''}" data-li="${s.id}">
     <div class="n rns">${s.status==='pendente'?badges(s):'✓'}</div>
     <div>
       <div class="t">${esc(s.end)}${pk(s)}</div>
@@ -708,7 +710,7 @@ function render(){
     r.textContent=p.length>1?`Próximas ${p.length} no Maps`:'Última no Maps';r.hidden=false;
   }else r.hidden=true;
   {const c=ord.filter(s=>s.cf).length;$('cfN').textContent=ord.length?'Conferidos: '+c+' de '+ord.length+' que faltam entregar':''}
-  drawMap(ord);buscar();filtros(ord);bairros(ord);
+  $('exS').hidden=!(S.seq&&S.seq.length);drawMap(ord);buscar();filtros(ord);bairros(ord);
   const nf=S.stops.filter(s=>s.status==='pendente'&&!numbered(s)).length;
   $('finR').hidden=!nf;if(!finBusy)$('fin').textContent='Terminei as fotos: fazer a rota e numerar ('+nf+(nf>1?' paradas)':' parada)');
   $('numR').hidden=!S.stops.some(s=>s.rn&&s.status==='pendente');
@@ -716,14 +718,14 @@ function render(){
 }
 
 /* ===== transportadoras: quanto paga cada pacote entregue ===== */
-const TRN={jt:'J&T',im:'iMile'};
-const preco=k=>((S.precos||{})[k]??{jt:2,im:2.5}[k]);
+const TRN={jt:'J&T',im:'iMile',ex:'Acréscimo'};
+const preco=k=>(k==='ex'?preco('im'):(S.precos||{})[k]??{jt:2,im:2.5}[k]);
 const brl=v=>'R$ '+v.toFixed(2).replace('.',',');
 function detectTr(t){t=String(t||'');if(/[il1|]\s?mile/i.test(t))return 'im';if(/\bj\s?[&8s']\s?t\b|express|j&t|\b[A-Z]{3}\s?\d{2,3}\s?-\s?\d{1,2}\s?\d{3}\b/i.test(t))return 'jt';return ''}
 const tpOf=s=>s.tp||{};
 const tgs=s=>Object.entries(tpOf(s)).map(([k,n])=>`<span class="tg">${n>1?n+' ':''}${TRN[k]}</span>`).join('');
 function trPick(box,k){box.querySelectorAll('[data-tr]').forEach(b=>b.classList.toggle('on',b.dataset.tr===k));box.dataset.tr=k||''}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-tr]');if(!b)return;const box=b.closest('.oc')||$('qt');trPick(box,b.dataset.tr);if(box.id==='qt'){S.lastTr=b.dataset.tr;save()}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-tr]');if(!b)return;const box=b.closest('.oc')||$('qt');trPick(box,b.dataset.tr);if(box.id==='qt'&&b.dataset.tr!=='ex'){S.lastTr=b.dataset.tr;save()}});
 
 /* ===== numeração fixa por cor: vermelho J&T, azul iMile ===== */
 const kinds=s=>{const k=Object.keys(tpOf(s)).filter(x=>tpOf(s)[x]>0);return k.length?k:['x']};
@@ -796,6 +798,9 @@ function putStop(st){
   ex.pk=(ex.pk||[]).concat(st.pk||[]);
   if(st.ped){ex.peds=ex.peds||[ex.ped].filter(Boolean);ex.peds.push(st.ped)}
   if(!ex.nome&&st.nome)ex.nome=st.nome;if(!ex.fone&&st.fone)ex.fone=st.fone;if(!ex.cep&&st.cep)ex.cep=st.cep;
+  const v=Object.values(ex.rn||{})[0];if(v!=null)kinds(ex).forEach(k=>{if(ex.rn[k]==null)ex.rn[k]=v});
+  if(S.trv&&etq(ex)){const b=document.createElement('section');b.className='next';b.innerHTML=`<h2>Mesma casa</h2><div class="nl" style="grid-template-columns:auto 1fr">${badges(ex)}<div><div style="font-weight:700">${esc(ex.end)}</div><div class="f">Essa casa já está na rota. <b>Escreva ${esc(etq(ex))} neste pacote também.</b> Agora são ${ex.pac} pacotes.</div></div></div><div class="row"><button class="y" type="button">Entendi</button></div>`;
+    document.querySelector('main').prepend(b);b.querySelector('button').onclick=()=>b.remove();setTimeout(()=>b.scrollIntoView({behavior:'smooth'}),50)}
   toast('Mesma casa ('+ex.end+'): agora são '+ex.pac+' pacotes');return ex;
 }
 
@@ -810,7 +815,7 @@ function dayStats(){
   const P=st=>S.stops.filter(s=>s.status===st).reduce((t,s)=>t+(s.pac||1),0),ok=P('entregue'),pr=P('problema'),tot=S.stops.reduce((t,s)=>t+(s.pac||1),0);
   let km=S.stops.reduce((t,s)=>t+(s.status!=='pendente'&&s.km?s.km:0),0);
   if(S.lastV&&S.home)km+=dist(S.lastV,S.home)*1.3;
-  const por={jt:0,im:0};let sem=0;
+  const por={jt:0,im:0,ex:0};let sem=0;
   S.stops.filter(s=>s.status==='entregue').forEach(s=>{const t=tpOf(s);let n=0;for(const k in t){por[k]=(por[k]||0)+t[k];n+=t[k]}sem+=Math.max(0,(s.pac||1)-n)});
   const val=Object.keys(por).reduce((v,k)=>v+por[k]*preco(k),0);
   return {pac:tot,ok,pr,falta:tot-ok-pr,km,por,sem,val};
@@ -819,7 +824,7 @@ const kmTx=k=>k.toFixed(1).replace('.',',')+' km';
 function showDay(){
   const d=dayStats(),box=(n,t,c)=>`<div style="background:var(--bg);border-radius:10px;padding:10px 12px;color:var(--ink)"><div style="font-size:26px;font-weight:700;${c?'color:'+c:''}">${n}</div><div style="font-size:14px">${t}</div></div>`;
   $('dia').innerHTML=box(d.pac,'pacotes')+box(d.ok,'entregues','#1f9d55')+box(d.pr,'não entregues',d.pr?'#c53030':'')+box(kmTx(d.km),'rodados')
-    +box(d.por.jt,'J&T × '+brl(preco('jt'))+' = '+brl(d.por.jt*preco('jt')))+box(d.por.im,'iMile × '+brl(preco('im'))+' = '+brl(d.por.im*preco('im')))
+    +box(d.por.jt,'J&T × '+brl(preco('jt'))+' = '+brl(d.por.jt*preco('jt')))+box(d.por.im,'iMile × '+brl(preco('im'))+' = '+brl(d.por.im*preco('im')))+(d.por.ex?box(d.por.ex,'Acréscimo × '+brl(preco('ex'))+' = '+brl(d.por.ex*preco('ex'))):'')
     +`<div style="grid-column:1/-1;background:var(--sig);color:#16181d;border-radius:10px;padding:10px 12px"><div style="font-size:28px;font-weight:700">${brl(d.val)}</div><div style="font-size:14px;font-weight:600">a receber hoje (só pacotes entregues)</div></div>`
     +(d.sem?`<div class="warn" style="grid-column:1/-1">${d.sem} pacote(s) entregue(s) sem transportadora marcada: não entram na conta.</div>`:'');
   const H=S.hist||[];$('histD').hidden=!H.length;
@@ -909,7 +914,7 @@ $('q').addEventListener('submit',e=>{
   const rua=$('qi').value.trim(),num=$('qn').value.trim(),bairro=$('qb').value.trim();
   if(rua.length<3){toast('Escreva a rua');$('qi').focus();return}
   if(!num){toast('Falta o número da casa');$('qn').focus();return}
-  const qtr=$('qt').dataset.tr;if(!qtr){toast('Escolha J&T ou iMile');return}
+  const qtr=$('qt').dataset.tr;if(!qtr){toast('Escolha J&T, iMile ou Acréscimo');return}
   const st={id:uid(),num:nextNum(),status:'pendente',end:rua+', '+(/^s\/?n$/i.test(num)?'SN':num),bairro,nome:'',fone:'',obs:'',mao:1,tp:{[qtr]:1},cep:digits($('qc').value).length===8?digits($('qc').value):''};
   if(pick&&pick.lat!=null){st.rlat=pick.lat;st.rlon=pick.lon}
   S.fotoN=(S.fotoN||0)+1;st.foto=S.fotoN;st.pk=[{f:S.fotoN,k:qtr}];
@@ -1059,7 +1064,7 @@ function addOcrCard(file,r,raw){
   if(r.ped)d.dataset.ped=r.ped;
   d.innerHTML=`${dup?`<div class="warn" style="margin-top:12px"><b>Esse pacote já está na rota${dup.end?' ('+esc(dup.end)+')':''}.</b> Não precisa pôr de novo: aperte Descartar.</div>`:''}<img src="${url}" alt="Foto da etiqueta" style="width:100%;max-height:220px;object-fit:contain;border-radius:8px;background:#000;margin-top:12px">
    ${!r.rua?'<div class="warn">Não achei a rua na foto. Tire outra bem de perto (só a etiqueta na tela) ou escreva abaixo.</div>':''}
-   <label>Transportadora</label><div class="trs" style="display:flex;gap:8px;margin-top:4px"><button type="button" data-tr="jt">J&amp;T</button><button type="button" data-tr="im">iMile</button></div>
+   <label>Transportadora</label><div class="trs" style="display:flex;gap:8px;margin-top:4px"><button type="button" data-tr="jt">J&amp;T</button><button type="button" data-tr="im">iMile</button><button type="button" data-tr="ex">Acréscimo</button></div>
    ${r.fromCep?'<div class="warn">A rua veio do CEP (o CEP às vezes está errado): confira.</div>':''}
    <label>Rua</label><input data-k="rua" value="${esc(r.rua)}">
    <div class="row" style="margin-top:0"><div style="flex:1 1 90px"><label>Número</label><input data-k="num" inputmode="numeric" value="${esc(r.num)}" ${r.num?'':'placeholder="Digite" style="border-color:var(--sig);border-width:3px"'}></div>
@@ -1079,7 +1084,7 @@ $('ocr').addEventListener('click',e=>{
   const d=b.closest('.oc'),v={};d.querySelectorAll('input[data-k]').forEach(i=>v[i.dataset.k]=i.value.trim());
   if(b.dataset.o==='add'){
     const pd=d.dataset.ped||'';const du=pd&&S.stops.find(s=>hasPed(s,pd));if(du){toast('Esse pacote já está na rota ('+du.end+')');return}
-    if(!d.dataset.tr){toast('Escolha J&T ou iMile');return}
+    if(!d.dataset.tr){toast('Escolha J&T, iMile ou Acréscimo');return}
     if(v.rua.length<3){toast('Escreva a rua');d.querySelector('[data-k=rua]').focus();return}
     if(!v.num){toast('Falta o número (SN se não tiver)');d.querySelector('[data-k=num]').focus();return}
     const st={id:uid(),num:nextNum(),status:'pendente',end:v.rua+', '+(/^s\/?n$/i.test(v.num)?'SN':v.num),bairro:v.bairro,nome:v.nome,fone:v.fone,cep:digits(v.cep).length===8?digits(v.cep):'',ped:d.dataset.ped||'',obs:'',tp:{[d.dataset.tr]:1}};
@@ -1211,7 +1216,7 @@ $('gal').addEventListener('change',e=>takeFiles(e.target));
 $('copy').addEventListener('click',async()=>{
   const d=new Date(),dt=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');
   const ok=S.stops.filter(s=>s.status==='entregue'),pr=S.stops.filter(s=>s.status==='problema'),pe=S.stops.filter(s=>s.status==='pendente');
-  const ds=dayStats();let t=`Rota ${dt}: ${ds.pac} pacotes, ${ds.ok} entregues, ${ds.pr} não entregues, ${kmTx(ds.km)} rodados\nJ&T: ${ds.por.jt} × ${brl(preco('jt'))} = ${brl(ds.por.jt*preco('jt'))}\niMile: ${ds.por.im} × ${brl(preco('im'))} = ${brl(ds.por.im*preco('im'))}\nTotal: ${brl(ds.val)}`;
+  const ds=dayStats();let t=`Rota ${dt}: ${ds.pac} pacotes, ${ds.ok} entregues, ${ds.pr} não entregues, ${kmTx(ds.km)} rodados\nJ&T: ${ds.por.jt} × ${brl(preco('jt'))} = ${brl(ds.por.jt*preco('jt'))}\niMile: ${ds.por.im} × ${brl(preco('im'))} = ${brl(ds.por.im*preco('im'))}${ds.por.ex?`\nAcréscimo: ${ds.por.ex} × ${brl(preco('ex'))} = ${brl(ds.por.ex*preco('ex'))}`:''}\nTotal: ${brl(ds.val)}`;
   if(pr.length)t+=`\n\nNão entregues:\n`+pr.map(s=>`- ${s.end}${s.bairro?' ('+s.bairro+')':''}: ${s.motivo}`).join('\n');
   if(pe.length)t+=`\n\nFaltam:\n`+pe.map(s=>`- ${s.end}`).join('\n');
   try{await navigator.clipboard.writeText(t);toast('Resumo copiado')}catch(e){$('bulk').value=t;$('bulk').closest('details').open=true;$('bulk').select();toast('Copie o texto na caixa')}
@@ -1230,7 +1235,7 @@ $('clr').addEventListener('click',()=>$('clrAsk').classList.add('on'));
 $('clrN').addEventListener('click',()=>$('clrAsk').classList.remove('on'));
 $('clrY').addEventListener('click',()=>{
   if(S.stops.some(s=>s.status!=='pendente')){const d=new Date(),ds=dayStats();S.hist=S.hist||[];
-    S.hist.unshift({dia:String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear(),pac:ds.pac,ok:ds.ok,pr:ds.pr,km:+ds.km.toFixed(1),jt:ds.por.jt,im:ds.por.im,val:+ds.val.toFixed(2)});S.hist=S.hist.slice(0,400)}
+    S.hist.unshift({dia:String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear(),pac:ds.pac,ok:ds.ok,pr:ds.pr,km:+ds.km.toFixed(1),jt:ds.por.jt,im:ds.por.im,ex:ds.por.ex,val:+ds.val.toFixed(2)});S.hist=S.hist.slice(0,400)}
   limpaTrava();S.stops=[];S.lastV=null;S.seq=null;S.fotoN=0;RT.ord=null;$('numP').hidden=true;save();render();rotaCarro();$('clrAsk').classList.remove('on');toast('Rota apagada')});
 $('city').addEventListener('change',e=>{S.city=e.target.value.trim();S.stops.forEach(s=>{if(s.status==='pendente'){delete s.lat;delete s.lon;delete s.fail}});save();render();geocode()});
 
@@ -1250,7 +1255,7 @@ function drawMap(ord){
     line.push([s.lat,s.lon]);
     const kk=kinds(s),wd=kk.length*38;
     L.marker([s.lat,s.lon],{zIndexOffset:i?0:1000,icon:L.divIcon({className:'',html:`<div class="pinw${i?'':' nx'}">${badges(s)}</div>`,iconSize:[wd,34],iconAnchor:[wd/2,17]})})
-     .bindPopup(`${kk.map(k=>(k==='jt'?'J&T ':k==='im'?'iMile ':'')+'<b>'+(s.lt||((s.rn||{})[k]??'?'))+'</b>').join(' · ')}${(s.pac||1)>1?' · <b>'+s.pac+' pacotes</b>':''}<br>${esc(s.end)}${s.bairro?'<br>'+esc(s.bairro):''}${s.nome?'<br>'+esc(s.nome):''}`).addTo(ML);
+     .bindPopup(`${kk.map(k=>(k==='jt'?'J&T ':k==='im'?'iMile ':k==='ex'?'Acréscimo ':'')+'<b>'+(s.lt||((s.rn||{})[k]??'?'))+'</b>').join(' · ')}${(s.pac||1)>1?' · <b>'+s.pac+' pacotes</b>':''}<br>${esc(s.end)}${s.bairro?'<br>'+esc(s.bairro):''}${s.nome?'<br>'+esc(s.nome):''}`).addTo(ML);
   });
   const road=RT.ord&&pts.length&&pts.every(s=>RT.geo[s.id]);
   if(road){
@@ -1356,6 +1361,7 @@ const irAte=e=>{if(e.target.closest('[data-a]'))return;const d=e.target.closest(
   if(getComputedStyle(li).display==='none'){delete S.flt;save();render();const n=document.querySelector('[data-li="'+d.dataset.ir+'"]');buSel=d.dataset.ir;n.classList.add('achou');$('buQ').blur();n.scrollIntoView({behavior:'smooth',block:'center'});return}
   buSel=d.dataset.ir;document.querySelectorAll('.achou').forEach(x=>x.classList.remove('achou'));li.classList.add('achou');$('buQ').blur();li.scrollIntoView({behavior:'smooth',block:'center'})};
 $('buR').addEventListener('click',irAte);$('baL').addEventListener('click',irAte);
+$('exB').addEventListener('click',()=>{$('digD').open=true;trPick($('qt'),'ex');$('digD').scrollIntoView({behavior:'smooth'});$('qi').focus({preventScroll:true})});
 showHome();rotaCarro();
 try{localStorage.removeItem(K+'-gps')}catch(e){}
 geocode();
