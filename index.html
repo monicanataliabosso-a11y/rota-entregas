@@ -346,6 +346,14 @@ function order(){
   const p=S.stops.filter(s=>s.status==='pendente');
   const geo=p.filter(s=>s.lat!=null),nogeo=p.filter(s=>s.lat==null);
   const ini=S.home||me;let cur=ini,out=[];
+  /* rota numerada: ordem fixa (S.seq); pacotes ainda sem número vão no fim */
+  if(S.seq&&S.seq.length){
+    const sq=S.seq.map(byId).filter(s=>s&&s.status==='pendente'),rest=p.filter(s=>!sq.includes(s));
+    const all=[...sq.filter(s=>s.lat!=null),...rest.filter(s=>s.lat!=null),...sq.filter(s=>s.lat==null),...rest.filter(s=>s.lat==null)];
+    let prev=ini;all.forEach(s=>{if(s.lat==null){s._d=null;return}s._d=prev?(RT.km[s.id]!=null&&RT.prev[s.id]===(prev.id||'h')?RT.km[s.id]:dist(prev,s)):null;prev=s});
+    if(ini&&!RT.busy)setTimeout(roadRoute,0);
+    return all;
+  }
   if(!cur&&geo.length)cur=geo[0];
   const left=geo.slice();
   while(left.length){
@@ -364,14 +372,6 @@ function order(){
         if(after<before-1e-6){P.splice(i,j-i+1,...P.slice(i,j+1).reverse());imp=true}
       }}
     out.splice(0,out.length,...P.slice(1));
-  }
-  /* rota numerada: ordem fixa (S.seq); pacotes ainda sem número vão no fim */
-  if(S.seq&&S.seq.length){
-    const sq=S.seq.map(byId).filter(s=>s&&s.status==='pendente'),rest=p.filter(s=>!sq.includes(s));
-    const all=[...sq.filter(s=>s.lat!=null),...rest.filter(s=>s.lat!=null),...sq.filter(s=>s.lat==null),...rest.filter(s=>s.lat==null)];
-    let prev=ini;all.forEach(s=>{if(s.lat==null){s._d=null;return}s._d=prev?(RT.km[s.id]!=null&&RT.prev[s.id]===(prev.id||'h')?RT.km[s.id]:dist(prev,s)):null;prev=s});
-    if(ini&&!RT.busy)setTimeout(roadRoute,0);
-    return all;
   }
   /* se já tem a rota pelas ruas (TomTom), usa a ordem e os km dela */
   if(RT.ord&&ini&&RT.home===homeKey()&&out.every(s=>RT.ord.includes(s.id))){
@@ -490,6 +490,20 @@ function gpsOn(){
 }
 
 /* ===== procurar endereço: aceita escrita parecida (ex.: "Mario Coique" acha "Mário Koike") ===== */
+/* muda a ordem sem mudar o número escrito no pacote */
+function mover(s){
+  if(!S.seq||!S.seq.length){toast('Primeiro numere a rota');return false}
+  const r=prompt('Entregar '+s.end+' depois de qual número? (0 = agora, antes de todos)');if(r==null)return false;
+  const n=parseInt(r,10);if(!(n>=0)){toast('Escreva só o número');return false}
+  const al=n?S.stops.find(x=>x!==s&&Object.values(x.rn||{}).includes(n)):null;
+  if(n&&!al){toast('Não achei o número '+n);return false}
+  if(!numbered(s)){const m=S.stops.reduce((m,x)=>Math.max(m,...Object.values(x.rn||{0:0})),0)+1;s.rn=s.rn||{};const v=Object.values(s.rn)[0]??m;kinds(s).forEach(k=>{if(s.rn[k]==null)s.rn[k]=v})}
+  const q=S.seq.filter(i=>i!==s.id),i=al?q.indexOf(al.id):-1;
+  q.splice(i+1,0,s.id);S.seq=q;
+  /* sem lugar no mapa ou longe do vizinho (mapa errou a rua): usa o lugar do vizinho */
+  if(al&&al.lat!=null&&(s.lat==null||dist(s,al)>1)){s.lat=al.lat;s.lon=al.lon;s.aprox=1;delete s.fail}
+  RT.ord=null;RT.fail=0;lastKey='';toast(n?'Agora vem depois do '+n:'Agora é a próxima entrega');return true;
+}
 let buOrd=[],buSel='';
 const som=t=>nn(t).replace(/[^a-z0-9 ]/g,' ').replace(/ph/g,'f').replace(/qu(?=[ei])/g,'k').replace(/ch/g,'x').replace(/h/g,'').replace(/[cq](?![ei])/g,'k').replace(/[cz](?=[ei])|z|ç/g,'s').replace(/y/g,'i').replace(/w/g,'v').replace(/([a-z])\1+/g,'$1').replace(/\s+/g,' ').trim();
 function buscar(){
@@ -543,6 +557,8 @@ function render(){
       ${s.status==='problema'?`<div class="st p">${esc(s.motivo)} · ${esc(s.hora)}</div>`:''}
       <div class="row">
         <a class="b sm" href="${esc(gm(s))}" target="_blank" rel="noopener">Mapa</a>
+        ${s.status==='pendente'?`<button class="sm dk" data-a="ok" data-id="${s.id}">Entregue</button>`:''}
+        ${s.status==='pendente'&&!s.cf?`<button class="sm" data-a="mv" data-id="${s.id}">Mudar ordem</button>`:''}
         ${s.status==='pendente'&&!s.cf?`<button class="sm ok" data-a="cf" data-id="${s.id}">Conferi ✓</button>`:''}
         ${s.status==='pendente'&&s.cf?`<span class="cfT">✓ Conferido</span><button class="sm" data-a="uncf" data-id="${s.id}">Destravar</button>`:''}
         ${s.status==='pendente'&&!s.cf?`<button class="sm${s.fail?' y':''}" data-a="mk" data-id="${s.id}">Marcar no mapa</button>`:''}
@@ -683,6 +699,7 @@ document.body.addEventListener('click',e=>{
   else if(a==='del'){S.stops=S.stops.filter(x=>x!==s);toast('Parada tirada')}
   else if(a==='cf'){s.cf=1;toast('Conferido: travado na rota')}
   else if(a==='uncf'){delete s.cf;toast('Destravado')}
+  else if(a==='mv'){if(!mover(s))return}
   else if(a==='mk'){aimFor(s);return}
   else if(a==='ed'){editId=s.id;$('fe').value=s.end;$('fb').value=s.bairro||'';$('fn').value=s.nome||'';$('ff').value=s.fone||'';$('fo').value=s.obs||'';$('edS').hidden=false;$('edS').scrollIntoView({behavior:'smooth'});return}
   save();render();
@@ -1068,7 +1085,7 @@ $('pjt').value=String(preco('jt')).replace('.',',');$('pim').value=String(preco(
 $('fin').addEventListener('click',finalizar);
 $('numB').addEventListener('click',showNums);
 $('numX').addEventListener('click',()=>{$('numP').hidden=true});
-$('numReset').addEventListener('click',()=>$('numAsk').classList.add('on'));
+$('numReset').addEventListener('click',()=>{const c=S.stops.filter(s=>s.cf&&s.status==='pendente').length;if(c){toast('Travado: '+c+' conferido(s). Destrave antes de apagar');return}$('numAsk').classList.add('on')});
 $('numN').addEventListener('click',()=>$('numAsk').classList.remove('on'));
 $('numY').addEventListener('click',()=>{S.stops.forEach(s=>{if(s.status==='pendente')delete s.rn});S.seq=null;RT.ord=null;lastKey='';save();render();$('numAsk').classList.remove('on');$('numP').hidden=true;toast('Numeração apagada')});
 $('clr').addEventListener('click',()=>$('clrAsk').classList.add('on'));
@@ -1189,7 +1206,7 @@ $('share').addEventListener('click',async()=>{
   };
   if(!pend){go();return}
   const box=document.createElement('section');box.className='next';
-  box.innerHTML='<h2>Chegou uma rota nova</h2><p class="sub">'+n+' entregas. Trocar pela rota que está aberta agora ('+pend+' faltando)?</p><div class="row"><button class="y" id="rY">Sim, usar a nova</button><button id="rN">Não</button></div>';
+  box.innerHTML='<h2>Chegou uma rota nova</h2><p class="sub">'+n+' entregas. Trocar pela rota que está aberta agora ('+pend+' faltando)?'+(S.stops.some(s=>s.cf)?' <b>Você já conferiu '+S.stops.filter(s=>s.cf).length+' endereço(s): se trocar, perde tudo. Toque em Não.</b>':'')+'</p><div class="row"><button class="y" id="rY">Sim, usar a nova</button><button id="rN">Não</button></div>';
   document.querySelector('main').prepend(box);
   box.querySelector('#rY').onclick=()=>{box.remove();go()};box.querySelector('#rN').onclick=()=>box.remove();
 })();
