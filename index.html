@@ -511,15 +511,31 @@ function encaixar(s,r,pos){
   if(al&&al.lat!=null&&(s.lat==null||(pos&&dist(s,al)>1))){s.lat=al.lat;s.lon=al.lon;s.aprox=1;delete s.fail}
   RT.ord=null;RT.fail=0;lastKey='';toast(al?'Escreva '+s.lt+' no pacote':'Agora é a próxima entrega');return true;
 }
+/* numera seguido (39, 40, 41...) quem vem depois do nº ini; conferido e entregue guardam o número */
+function seguir(ini){
+  const a=S.stops.find(x=>etq(x)===String(ini)),p0=a?S.seq.indexOf(a.id):-1;if(p0<0)return null;
+  const num=x=>+Object.values(x.rn||{})[0]||0,dep=S.seq.slice(p0+1).map(byId).filter(Boolean),fixo=x=>x.cf||x.status!=='pendente';
+  const muda=dep.filter(x=>!fixo(x)),us=new Set(S.stops.filter(x=>!muda.includes(x)).map(num));
+  let c=ini,de=0;
+  for(const x of dep){
+    if(fixo(x)){if(!x.lt)c=Math.max(c,num(x));continue}
+    do c++;while(us.has(c));
+    const v=etq(x);if(v!==String(c)){x.ant=x.ant||v;x.rn={};kinds(x).forEach(k=>x.rn[k]=c);delete x.lt}
+    de=de||c;
+  }
+  return muda.length?{de,ate:c,n:muda.length,fx:dep.filter(x=>x.cf&&x.status==='pendente').length}:null;
+}
 /* acertos de ordem feitos de fora: só números, nenhum dado de cliente. Roda uma vez; conferido não é tocado */
 function acertos(){
   /* [número, depois de qual, refaz se já tem letra, mapa errou o lugar] */
   const LOTE='im24',LS={'24-12-a':[[172,'26',1,1],[191,'26',1,1],[190,'26',1,1],[196,'73'],[195,'55'],['novo','4',0,1]],
-    '24-12-b':[102,63,64,65,66,189,188,57].map(n=>[n,'38',1])};
+    '24-12-b':[102,63,64,65,66,189,188,57].map(n=>[n,'38',1]),
+    '24-12-c':[['seguir',38]]};
   const ja=[].concat(S.ac||[]),IDS=Object.keys(LS).filter(k=>!ja.includes(k)),L=IDS.flatMap(k=>LS[k]);
   if(!IDS.length||!S.seq||!S.stops.some(s=>s.id.startsWith(LOTE)))return;
-  const feito=[],nao=[];
+  const feito=[],nao=[];let sg=null;
   for(const [n,d,forca,pos] of L){
+    if(n==='seguir'){sg=seguir(d);continue}
     let s;if(n==='novo'){const m=S.stops.filter(x=>!x.id.startsWith(LOTE)&&x.status==='pendente');if(m.length!==1)continue;s=m[0]}
     else s=S.stops.find(x=>x.id.startsWith(LOTE)&&Object.values(x.rn||{}).includes(n));
     if(!s||s.status!=='pendente'||(s.lt&&!forca))continue;
@@ -527,9 +543,9 @@ function acertos(){
     const era=etq(s)||'?';if(encaixar(s,d,pos))feito.push([era,s]);
   }
   S.ac=[...ja,...IDS];save();lastKey='';render();
-  if(!feito.length&&!nao.length)return;
+  if(!feito.length&&!nao.length&&!sg)return;
   const b=document.createElement('section');b.className='next';
-  b.innerHTML='<h2>Ordem acertada</h2><p class="sub">Escreva nestes pacotes:</p>'+feito.map(([e,s])=>`<div class="nl" style="grid-template-columns:auto 1fr">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}</div><div class="f">era o ${esc(e)}</div></div></div>`).join('')
+  b.innerHTML='<h2>Ordem acertada</h2>'+(sg?`<p class="sub"><b>Do ${sg.de} ao ${sg.ate} a numeração agora é seguida, sem letra.</b> Vale o número novo: ache o pacote pela lupa.${sg.fx?' '+sg.fx+' já conferido(s) ficaram com o número que tinham.':''}</p>`:'')+(feito.length?'<p class="sub">Escreva nestes pacotes:</p>':'')+feito.map(([e,s])=>`<div class="nl" style="grid-template-columns:auto 1fr">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}</div><div class="f">era o ${esc(e)}</div></div></div>`).join('')
     +(nao.length?'<p class="note"><b>Não mexi, porque você já conferiu:</b> '+nao.map(s=>esc(etq(s)+' '+s.end)).join('; ')+'</p>':'')+'<div class="row"><button class="y" type="button">Entendi</button></div>';
   document.querySelector('main').prepend(b);b.querySelector('button').onclick=()=>b.remove();
 }
@@ -544,7 +560,7 @@ function buscar(){
   box.innerHTML=r.length?`<p class="note">${r.length} ${r.length>1?'achados':'achado'}. Toque pra ir até ele na lista.</p>`+r.slice(0,15).map(({s,i})=>{
     const a=i?buOrd[i-1]:null,na=a&&a.status==='pendente'?etq(a):'';
     const st=s.status==='entregue'?'✓ Já entregue':s.status==='problema'?'Não entregue: '+esc(s.motivo):!numbered(s)?'Sem número ainda':s.lat==null?'Mapa não achou: está no fim da rota':na?'Vem depois do '+na:'Próxima entrega';
-    return `<div class="nl" data-ir="${s.id}">${badges(s)}<div>${s.lt?`<div class="f">era o ${Object.values(s.rn||{})[0]}</div>`:''}<div style="font-weight:700">${esc(s.end)}${pk(s)}</div><div class="f">${esc([s.bairro,s.nome].filter(Boolean).join(' · '))}</div><div class="f"><b>${st}</b></div></div></div>`}).join('')
+    return `<div class="nl" data-ir="${s.id}">${badges(s)}<div>${s.lt||s.ant?`<div class="f">era o ${esc(s.ant||Object.values(s.rn||{})[0])}</div>`:''}<div style="font-weight:700">${esc(s.end)}${pk(s)}</div><div class="f">${esc([s.bairro,s.nome].filter(Boolean).join(' · '))}</div><div class="f"><b>${st}</b></div></div></div>`}).join('')
     +(r.length>15?'<p class="note">Tem mais: escreva o número da casa.</p>':'')
    :'<p class="note"><b>Não está na rota.</b> Tente só um pedaço do nome da rua.</p>';
 }
