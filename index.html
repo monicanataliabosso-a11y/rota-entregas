@@ -457,6 +457,7 @@ async function geocode(){
       if(g){s.lat=g.lat;s.lon=g.lon;if(g.aprox)s.aprox=1}else s.fail=true;
       save();render();await sleep(g&&!g.osm?250:1100);
     }
+    autoEncaixe();
     const f=S.stops.filter(x=>x.fail&&x.status==='pendente').length;
     $('geo').textContent=f?f+' endereço(s) não achado(s) no mapa: aperte Editar e confira.':'';
   }finally{busy=false}
@@ -494,7 +495,34 @@ function gpsOn(){
 function mover(s){
   if(!S.seq||!S.seq.length){toast('Primeiro numere a rota');return false}
   const r=prompt('Entregar '+s.end+' depois de qual número? (0 = agora, antes de todos)');if(r==null)return false;
-  return encaixar(s,r);
+  if(!encaixar(s,r))return false;
+  renum();if(etq(s))toast('Escreva '+etq(s)+' no pacote e toque em Conferi');return true;
+}
+/* depois do último conferido/entregue tudo fica em sequência; antes dele quem entra ganha letra */
+function renum(){
+  let u=-1;S.seq.forEach((id,i)=>{const x=byId(id);if(x&&(x.cf||x.status!=='pendente'))u=i});
+  if(u<0)return;
+  seguir(parseInt(etq(byId(S.seq[u])),10)||0,u);
+}
+/* endereço posto à mão numa rota já numerada: entra sozinho no melhor lugar */
+function autoEncaixe(){
+  if(!S.seq||!S.seq.length)return;
+  const nov=S.stops.filter(s=>s.mao&&s.status==='pendente'&&!S.seq.includes(s.id)&&(s.lat!=null||s.fail));if(!nov.length)return;
+  const msg=[];
+  for(const s of nov){
+    const f=S.seq.map(byId).filter(x=>x&&x.status==='pendente'&&etq(x)),g=f.filter(x=>x.lat!=null);let al=null,como='';
+    if(s.lat!=null&&g.length){let bc=Infinity;
+      g.forEach((a,i)=>{const b=g[i+1]||S.home,c=dist(a,s)+(b?dist(s,b)-dist(a,b):0);if(c<bc){bc=c;al=a}});if(s.aprox)como='O mapa achou só a rua: confira o lugar.'}
+    else if(s.bairro){const k=norm(s.bairro);al=f.filter(x=>norm(x.bairro)===k).pop()||null;como='O mapa não achou: pus junto do mesmo bairro. Confira.'}
+    if(!al){al=f[f.length-1];como='O mapa não achou: ficou no fim. Use "Mudar ordem".'}
+    if(al&&encaixar(s,etq(al)))msg.push([s,como]);
+  }
+  if(!msg.length)return;
+  renum();msg.forEach(([s])=>delete s.ant);save();lastKey='';render();
+  const o=S.seq.map(byId).filter(x=>x&&x.status==='pendente');
+  const b=document.createElement('section');b.className='next';
+  b.innerHTML='<h2>Entrou na rota</h2>'+msg.map(([s,c])=>{const a=o[o.indexOf(s)-1];return `<div class="nl" style="grid-template-columns:auto 1fr">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}</div><div class="f">${a?'Vem depois do '+esc(etq(a))+' ('+esc(a.end)+'). ':''}<b>Escreva ${esc(etq(s))} no pacote e toque em Conferi.</b> ${c}</div></div></div>`}).join('')+'<div class="row"><button class="y" type="button">Entendi</button></div>';
+  document.querySelector('main').prepend(b);b.querySelector('button').onclick=()=>b.remove();b.scrollIntoView({behavior:'smooth'});
 }
 function encaixar(s,r,pos){
   const n=r.trim().toUpperCase().replace(/\s+/g,'');if(!/^\d+[A-Z]?$/.test(n)){toast('Escreva o número. Exemplo: 21');return false}
@@ -512,8 +540,8 @@ function encaixar(s,r,pos){
   RT.ord=null;RT.fail=0;lastKey='';toast(al?'Escreva '+s.lt+' no pacote':'Agora é a próxima entrega');return true;
 }
 /* numera seguido (39, 40, 41...) quem vem depois do nº ini; conferido e entregue guardam o número */
-function seguir(ini){
-  const a=S.stops.find(x=>etq(x)===String(ini)),p0=a?S.seq.indexOf(a.id):-1;if(p0<0)return null;
+function seguir(ini,pos){
+  const a=pos==null?S.stops.find(x=>etq(x)===String(ini)):null,p0=pos??(a?S.seq.indexOf(a.id):-1);if(p0<0)return null;
   const num=x=>+Object.values(x.rn||{})[0]||0,dep=S.seq.slice(p0+1).map(byId).filter(Boolean),fixo=x=>x.cf||x.status!=='pendente';
   const muda=dep.filter(x=>!fixo(x)),us=new Set(S.stops.filter(x=>!muda.includes(x)).map(num));
   let c=ini,de=0;
@@ -548,6 +576,43 @@ function acertos(){
   b.innerHTML='<h2>Ordem acertada</h2>'+(sg?`<p class="sub"><b>Do ${sg.de} ao ${sg.ate} a numeração agora é seguida, sem letra.</b> Vale o número novo: ache o pacote pela lupa.${sg.fx?' '+sg.fx+' já conferido(s) ficaram com o número que tinham.':''}</p>`:'')+(feito.length?'<p class="sub">Escreva nestes pacotes:</p>':'')+feito.map(([e,s])=>`<div class="nl" style="grid-template-columns:auto 1fr">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}</div><div class="f">era o ${esc(e)}</div></div></div>`).join('')
     +(nao.length?'<p class="note"><b>Não mexi, porque você já conferiu:</b> '+nao.map(s=>esc(etq(s)+' '+s.end)).join('; ')+'</p>':'')+'<div class="row"><button class="y" type="button">Entendi</button></div>';
   document.querySelector('main').prepend(b);b.querySelector('button').onclick=()=>b.remove();
+}
+/* parada que ficou no fim e tem que entrar depois de um número: 1 candidata = encaixa; mais de 1 = ela toca na certa */
+function encaixeFim(){
+  const ID='24-12-d',ALVO='36',FIXA='im2496',ja=[].concat(S.ac||[]);
+  if(ja.includes(ID)||!S.seq||!S.stops.some(s=>s.id===FIXA)||!S.stops.some(s=>etq(s)===ALVO))return;
+  const fim=()=>{S.ac=[...ja,ID];save();lastKey='';render()};
+  const c=S.stops.filter(s=>s.status==='pendente'&&!s.lt&&(s.id===FIXA||!s.id.startsWith('im24')));
+  if(!c.length||S.stops.some(s=>s.lt===ALVO+'A')){fim();return}
+  const b=document.createElement('section');b.className='next';
+  const pronto=s=>{const era=etq(s)||'?';if(!encaixar(s,ALVO))return;fim();
+    b.innerHTML=`<h2>Encaixado depois do ${ALVO}</h2><div class="nl" style="grid-template-columns:auto 1fr">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}</div><div class="f">era o ${esc(era)}</div></div></div><div class="row"><button class="y" type="button">Entendi</button></div>`;
+    b.querySelector('button').onclick=()=>b.remove()};
+  if(c.length===1&&!c[0].cf)pronto(c[0]);
+  else{
+    b.innerHTML=`<h2>Qual destes é o ${ALVO}A?</h2><p class="sub">Toque no endereço certo. Ele entra na fila depois do ${ALVO}.</p>`+c.map(s=>`<div class="row"><button type="button" class="y" data-q="${s.id}" style="flex-basis:100%;text-align:left">${esc(s.end)}${s.bairro?' · '+esc(s.bairro):''} (${esc(etq(s)||'?')})</button></div>`).join('')+'<div class="row"><button type="button" data-q="">Nenhum destes</button></div>';
+    b.onclick=e=>{const k=e.target.closest('[data-q]');if(!k)return;const s=k.dataset.q&&byId(k.dataset.q);if(s)pronto(s);else{fim();b.remove()}};
+  }
+  document.querySelector('main').prepend(b);
+}
+/* bairros que vêm antes do centro: entram logo depois do nº 39, nesta ordem */
+function loteE(){
+  const ID='24-12-e',ja=[].concat(S.ac||[]);if(ja.includes(ID)||!S.seq||!ja.includes('24-12-c'))return;
+  const l=[179,145,170,0,64,44,139,28].map(n=>byId('im24'+n)).filter(s=>s&&s.status==='pendente'&&!s.cf);
+  if(l.length&&S.stops.some(s=>etq(s)==='39'&&!l.includes(s))){
+    const era={};l.forEach(s=>era[s.id]=etq(s));
+    const ok=l.filter(s=>encaixar(s,'39'));renum();ok.forEach(s=>s.ant=era[s.id]);
+    S.mud=[...new Set([...(S.mud||[]),...ok.map(s=>s.id)])];
+  }
+  S.ac=[...ja,ID];save();lastKey='';render();
+}
+/* o que mudou de lugar: fica na tela até tocar em Entendi, mesmo fechando a página */
+function mostraMud(){
+  const m=(S.mud||[]).map(byId).filter(s=>s&&s.status==='pendente');if(!m.length)return;
+  const o=S.seq.map(byId).filter(x=>x&&x.status==='pendente');m.sort((a,b)=>o.indexOf(a)-o.indexOf(b));
+  const a=o[o.indexOf(m[0])-1],b=document.createElement('section');b.className='next';
+  b.innerHTML=`<h2>Mudou de lugar</h2><p class="sub">${a?'Vem logo depois do <b>'+esc(etq(a))+'</b>. ':''}Os números de baixo seguem a sequência. O que você conferiu não mudou.</p>`+m.map(s=>`<div class="nl" style="grid-template-columns:auto 1fr">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}</div><div class="f">${esc(s.bairro||'')} · era o ${esc(s.ant||'?')}</div></div></div>`).join('')+'<div class="row"><button class="y" type="button">Entendi</button></div>';
+  document.querySelector('main').prepend(b);b.querySelector('button').onclick=()=>{delete S.mud;save();render();b.remove()};
 }
 let buOrd=[],buSel='';
 const som=t=>nn(t).replace(/[^a-z0-9 ]/g,' ').replace(/ph/g,'f').replace(/qu(?=[ei])/g,'k').replace(/ch/g,'x').replace(/h/g,'').replace(/[cq](?![ei])/g,'k').replace(/[cz](?=[ei])|z|ç/g,'s').replace(/y/g,'i').replace(/w/g,'v').replace(/([a-z])\1+/g,'$1').replace(/\s+/g,' ').trim();
@@ -596,6 +661,7 @@ function render(){
     <div>
       <div class="t">${esc(s.end)}${pk(s)}</div>
       <div class="st">${esc([s.bairro,s.nome,s.fone].filter(Boolean).join(' · '))}${s.status==='pendente'&&s._d!=null&&me?' · '+fkm(s._d):''}</div>
+      ${s.status==='pendente'&&(S.mud||[]).includes(s.id)?'<div class="st p"><b>Mudou de lugar</b></div>':''}
       ${s.status==='pendente'&&s.pelocep?`<div class="st p">Achado pelo CEP (${esc(s.pelocep)}): confira</div>`:''}
       ${s.status==='pendente'&&s.lat==null?`<div class="st p">${s.fail?'Não achei no mapa: aperte Marcar no mapa':'Procurando no mapa...'}</div>`:''}
       ${s.status==='entregue'?`<div class="st">Entregue às ${esc(s.hora)}</div>`:''}
@@ -819,7 +885,7 @@ $('q').addEventListener('submit',e=>{
   if(rua.length<3){toast('Escreva a rua');$('qi').focus();return}
   if(!num){toast('Falta o número da casa');$('qn').focus();return}
   const qtr=$('qt').dataset.tr;if(!qtr){toast('Escolha J&T ou iMile');return}
-  const st={id:uid(),num:nextNum(),status:'pendente',end:rua+', '+(/^s\/?n$/i.test(num)?'SN':num),bairro,nome:'',fone:'',obs:'',tp:{[qtr]:1},cep:digits($('qc').value).length===8?digits($('qc').value):''};
+  const st={id:uid(),num:nextNum(),status:'pendente',end:rua+', '+(/^s\/?n$/i.test(num)?'SN':num),bairro,nome:'',fone:'',obs:'',mao:1,tp:{[qtr]:1},cep:digits($('qc').value).length===8?digits($('qc').value):''};
   if(pick&&pick.lat!=null){st.rlat=pick.lat;st.rlon=pick.lon}
   S.fotoN=(S.fotoN||0)+1;st.foto=S.fotoN;st.pk=[{f:S.fotoN,k:qtr}];
   const mg=putStop(st);
@@ -1261,7 +1327,7 @@ $('buQ').addEventListener('input',buscar);
 $('buR').addEventListener('click',e=>{const d=e.target.closest('[data-ir]');if(!d)return;
   const li=document.querySelector('[data-li="'+d.dataset.ir+'"]');if(!li)return;
   buSel=d.dataset.ir;document.querySelectorAll('.achou').forEach(x=>x.classList.remove('achou'));li.classList.add('achou');$('buQ').blur();li.scrollIntoView({behavior:'smooth',block:'center'})});
-showHome();acertos();
+showHome();acertos();encaixeFim();loteE();mostraMud();
 try{localStorage.removeItem(K+'-gps')}catch(e){}
 geocode();
 }
