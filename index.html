@@ -139,6 +139,7 @@ h1{font-size:30px}
 .nl img{width:64px;height:64px;object-fit:cover;border-radius:6px;background:#000}
 .nl .rn{min-width:54px;height:54px;font-size:32px}
 .nl .f{font-size:13px;color:var(--mut)}
+#baW:has(#baS[hidden]){display:none}
 #buR .nl{grid-template-columns:auto 1fr;cursor:pointer}
 .cfT{align-self:center;font-weight:700;color:var(--ok)}
 #list li.cf{border-left:6px solid var(--ok);padding-left:8px}
@@ -158,6 +159,7 @@ h1{font-size:30px}
     <input id="buQ" type="search" autocomplete="off" enterkeyhint="search" placeholder="Rua, número, bairro ou nome">
     <div id="buR" aria-live="polite"></div>
   </section>
+  <section id="baW"><details class="fold" id="baS" hidden><summary>Ordem dos bairros</summary><p class="note">Da sua casa pra longe. O número é o que vai no pacote.</p><div id="baL"></div></details></section>
 
   <section id="mapS" class="mapc" hidden>
     <div id="mapW"><div id="map" role="region" aria-label="Mapa com as paradas numeradas"></div><div id="aim"></div>
@@ -498,9 +500,10 @@ function mover(s){
   if(!encaixar(s,r))return false;
   renum();if(etq(s))toast('Escreva '+etq(s)+' no pacote e toque em Conferi');return true;
 }
-/* depois do último conferido/entregue tudo fica em sequência; antes dele quem entra ganha letra */
+/* letra só na parte já conferida; dali pra baixo é sempre sequência. Um conferido solto lá na frente não conta */
 function renum(){
-  let u=-1;S.seq.forEach((id,i)=>{const x=byId(id);if(x&&(x.cf||x.status!=='pendente'))u=i});
+  let u=-1,f=0;S.seq.forEach((id,i)=>{const x=byId(id);if(!x||x.cf||x.status!=='pendente'){f++;if(x&&f*2>=i+1)u=i}});
+  if(S.anc)u=Math.max(u,S.seq.indexOf(S.anc));
   if(u<0)return;
   seguir(parseInt(etq(byId(S.seq[u])),10)||0,u);
 }
@@ -543,10 +546,10 @@ function encaixar(s,r,pos){
 function seguir(ini,pos){
   const a=pos==null?S.stops.find(x=>etq(x)===String(ini)):null,p0=pos??(a?S.seq.indexOf(a.id):-1);if(p0<0)return null;
   const num=x=>+Object.values(x.rn||{})[0]||0,dep=S.seq.slice(p0+1).map(byId).filter(Boolean),fixo=x=>x.cf||x.status!=='pendente';
-  const muda=dep.filter(x=>!fixo(x)),us=new Set(S.stops.filter(x=>!muda.includes(x)).map(num));
+  const muda=dep.filter(x=>!fixo(x)),us=new Set(S.stops.filter(x=>!muda.includes(x)&&!x.lt).map(num));
   let c=ini,de=0;
   for(const x of dep){
-    if(fixo(x)){if(!x.lt)c=Math.max(c,num(x));continue}
+    if(fixo(x))continue;
     do c++;while(us.has(c));
     const v=etq(x);if(v!==String(c)){x.ant=x.ant||v;x.rn={};kinds(x).forEach(k=>x.rn[k]=c);delete x.lt}
     de=de||c;
@@ -606,6 +609,28 @@ function loteE(){
   }
   S.ac=[...ja,ID];save();lastKey='';render();
 }
+/* ordem refeita por região (perto de casa primeiro, cada bairro de uma vez); até o 39 e os conferidos não mudam */
+function loteF(){
+  const ID='24-12-f',ja=[].concat(S.ac||[]);if(ja.includes(ID)||!S.seq||!ja.includes('24-12-e'))return;
+  const a=S.stops.find(s=>etq(s)==='39');
+  if(a){
+    let p=S.seq.indexOf(a.id);const fx=x=>!x||x.cf||x.status!=='pendente';
+    while(p+1<S.seq.length&&fx(byId(S.seq[p+1])))p++;
+    const cab=S.seq.slice(0,p+1),res=S.seq.slice(p+1),nova=[179,145,170,0,64,67,40,20,69,84,154,124,155,182,86,2,79,95,18,37,97,68,128,27,112,9,44,139,28,61,24,132,174,103,123,1,161,76,100,17,165,147,4,153,59,194,180,195,190,142,171,131,189,176,117,162,25,137,163,113,167,73,57,108,36,77,47,87,7,22,129,75,192,173,65,63,88,46,134,60,54,136,11,56,39,70,105,26,16,38,23,53,90,51,110,13,164,127,12,187,89,172,111,72,151,21,42,99,49,34,31,80,191,152,144,14,130,177,158,91,71,185,30,175,58,74,5,81,150,126,143,135,168,94,78,45,102,92,52,33,62,19,169,125,66,116,114,118,146,178,10,159,157].map(n=>'im24'+n).filter(i=>res.includes(i));
+    res.forEach((id,i)=>{if(nova.includes(id))return;const k=res.slice(0,i).reverse().find(x=>nova.includes(x));if(k&&id!=='im2496')nova.splice(nova.indexOf(k)+1,0,id);else nova.push(id)});
+    S.seq=[...cab,...nova];S.anc=S.seq[p];
+    nova.map(byId).forEach(s=>{if(s&&!fx(s)&&s.lt)delete s.lt});
+    seguir(parseInt(etq(byId(S.anc)),10)||39,p);S.stops.forEach(s=>{if(nova.includes(s.id))delete s.ant});
+    delete S.mud;S.vb=1;RT.ord=null;RT.fail=0;
+  }
+  S.ac=[...ja,ID];save();lastKey='';render();
+}
+/* resumo: bairros na ordem da rota, com os números de cada um */
+function bairros(ord){
+  const d=$('baS');d.hidden=!(S.seq&&S.seq.length&&ord.length);if(d.hidden)return;if(S.vb)d.open=true;
+  const r=[];ord.forEach(s=>{const b=s.bairro||'Sem bairro',u=r[r.length-1];if(u&&norm(u.b)===norm(b))u.l.push(s);else r.push({b,l:[s]})});
+  $('baL').innerHTML=r.map(x=>{const i=etq(x.l[0])||'?',f=etq(x.l[x.l.length-1])||'?';return `<div class="nl" style="grid-template-columns:96px 1fr"><b>${esc(i===f?i:i+' a '+f)}</b><div>${esc(x.b)} <span class="f">(${x.l.length})</span></div></div>`}).join('');
+}
 /* o que mudou de lugar: fica na tela até tocar em Entendi, mesmo fechando a página */
 function mostraMud(){
   const m=(S.mud||[]).map(byId).filter(s=>s&&s.status==='pendente');if(!m.length)return;
@@ -621,7 +646,7 @@ function buscar(){
   if(q.length<2&&!/^\d+$/.test(q)){box.innerHTML='';return}
   const ps=q.split(' ').filter(w=>!/^(rua|r|avenida|av|de|da|do|dos|das|n)$/.test(w));
   if(!ps.length){box.innerHTML='';return}
-  const r=buOrd.map((s,i)=>({s,i})).filter(({s})=>{const w=som([s.end,s.bairro,s.nome,s.obs,s.lt,...Object.values(s.rn||{})].join(' ')).split(' ');return ps.every(p=>w.some(x=>/^\d+$/.test(p)?x===p:x.startsWith(p)))});
+  const r=buOrd.map((s,i)=>({s,i})).filter(({s})=>{const w=som([s.end,s.bairro,s.nome,s.obs,etq(s)].join(' ')).split(' ');return ps.every(p=>w.some(x=>/^\d+$/.test(p)?x===p:x.startsWith(p)))});
   box.innerHTML=r.length?`<p class="note">${r.length} ${r.length>1?'achados':'achado'}. Toque pra ir até ele na lista.</p>`+r.slice(0,15).map(({s,i})=>{
     const a=i?buOrd[i-1]:null,na=a&&a.status==='pendente'?etq(a):'';
     const st=s.status==='entregue'?'✓ Já entregue':s.status==='problema'?'Não entregue: '+esc(s.motivo):!numbered(s)?'Sem número ainda':s.lat==null?'Mapa não achou: está no fim da rota':na?'Vem depois do '+na:'Próxima entrega';
@@ -684,7 +709,7 @@ function render(){
     r.textContent=p.length>1?`Próximas ${p.length} no Maps`:'Última no Maps';r.hidden=false;
   }else r.hidden=true;
   {const c=ord.filter(s=>s.cf).length;$('cfN').textContent=ord.length?'Conferidos: '+c+' de '+ord.length+' que faltam entregar':''}
-  drawMap(ord);buscar();
+  drawMap(ord);buscar();bairros(ord);
   const nf=S.stops.filter(s=>s.status==='pendente'&&!numbered(s)).length;
   $('finR').hidden=!nf;if(!finBusy)$('fin').textContent='Terminei as fotos: fazer a rota e numerar ('+nf+(nf>1?' paradas)':' parada)');
   $('numR').hidden=!S.stops.some(s=>s.rn&&s.status==='pendente');
@@ -1324,10 +1349,11 @@ $('share').addEventListener('click',async()=>{
   box.querySelector('#rY').onclick=()=>{box.remove();go()};box.querySelector('#rN').onclick=()=>box.remove();
 })();
 $('buQ').addEventListener('input',buscar);
+$('baS').addEventListener('toggle',()=>{if(!$('baS').open&&S.vb){delete S.vb;save()}});
 $('buR').addEventListener('click',e=>{const d=e.target.closest('[data-ir]');if(!d)return;
   const li=document.querySelector('[data-li="'+d.dataset.ir+'"]');if(!li)return;
   buSel=d.dataset.ir;document.querySelectorAll('.achou').forEach(x=>x.classList.remove('achou'));li.classList.add('achou');$('buQ').blur();li.scrollIntoView({behavior:'smooth',block:'center'})});
-showHome();acertos();encaixeFim();loteE();mostraMud();
+showHome();acertos();encaixeFim();loteE();loteF();mostraMud();
 try{localStorage.removeItem(K+'-gps')}catch(e){}
 geocode();
 }
