@@ -649,6 +649,15 @@ function historico(){
   S.stops.forEach(s=>{const h=H[s.id.slice(4)];if(s.id.startsWith('im24')&&h)s.hs=h.split(' ').filter(x=>x!==etq(s))});
   S.trv=1;save();render();
 }
+/* pedido dela: a parada conferida como 178 no meio da sequência ganha a letra do número anterior (só ela) */
+function acerto178(){
+  if(!S.trv||S.a178)return;const s=byId('im24155');S.a178=1;
+  if(s&&s.status==='pendente'&&etq(s)==='178'){
+    const a=S.seq.slice(0,S.seq.indexOf(s.id)).map(byId).filter(Boolean).pop();
+    if(a&&etq(a)&&encaixar(s,etq(a))){delete s.cf;s.ant='178';S.mud=[...(S.mud||[]),s.id]}
+  }
+  save();lastKey='';render();
+}
 const foi=s=>s.hs&&s.hs.length?`<div class="f">já foi ${esc(s.hs.join(' e '))}</div>`:'';
 /* o que mudou de lugar: fica na tela até tocar em Entendi, mesmo fechando a página */
 function mostraMud(){
@@ -1377,7 +1386,7 @@ const irAte=e=>{if(e.target.closest('[data-a]'))return;const d=e.target.closest(
   const li=document.querySelector('[data-li="'+d.dataset.ir+'"]');if(!li)return;
   buSel=d.dataset.ir;document.querySelectorAll('.achou').forEach(x=>x.classList.remove('achou'));li.classList.add('achou');$('buQ').blur();li.scrollIntoView({behavior:'smooth',block:'center'})};
 $('buR').addEventListener('click',irAte);$('baL').addEventListener('click',irAte);
-showHome();acertos();encaixeFim();loteE();loteF();historico();mostraMud();
+showHome();acertos();encaixeFim();loteE();loteF();historico();acerto178();mostraMud();
 try{localStorage.removeItem(K+'-gps')}catch(e){}
 geocode();
 }
