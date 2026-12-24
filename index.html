@@ -149,6 +149,8 @@ h1{font-size:30px}
 #baL .nl{grid-template-columns:auto 1fr auto;cursor:pointer}
 #buR .nl{grid-template-columns:auto 1fr;cursor:pointer}
 .cfT{align-self:center;font-weight:700;color:var(--ok)}
+#list.f-falta li.cf,#list.f-falta li:not(.pendente),#list.f-cf li:not(.cf),#list.f-cf li:not(.pendente){display:none!important}
+.flt{margin:8px 0 12px}.flt>button{flex:1 1 90px;min-height:48px;font-size:15px;padding:6px 8px}
 #list li.cf{border-left:6px solid var(--ok);padding-left:8px}
 #list li.achou{outline:4px solid var(--sig);outline-offset:2px;border-radius:10px}
 </style>
@@ -167,7 +169,7 @@ h1{font-size:30px}
     <div id="buR" aria-live="polite"></div>
   </section>
   <section id="rcS" hidden></section>
-  <section id="baW"><details class="fold" id="baS" hidden><summary>Ordem dos bairros</summary><p class="note">Toque no bairro pra ver os pacotes. Toque no endereço pra ir até ele na lista.</p><div id="baL"></div></details></section>
+  <section id="baW"><details class="fold" id="baS" hidden><summary>Ordem dos bairros</summary><p class="note">Toque no bairro pra ver os pacotes. Toque no endereço pra ir até ele na lista.</p><div class="row flt"></div><div id="baL"></div></details></section>
 
   <section id="mapS" class="mapc" hidden>
     <div id="mapW"><div id="map" role="region" aria-label="Mapa com as paradas numeradas"></div><div id="aim"></div>
@@ -245,6 +247,7 @@ h1{font-size:30px}
     <div class="row" style="margin:0 0 10px" hidden><button class="ok" type="button" id="share">Mandar rota pro Vanderson (WhatsApp)</button></div>
     <p class="sub">A rota mais curta saindo da sua casa. O número no círculo é o da entrega.</p>
     <p class="sub" id="cfN"></p>
+    <div class="row flt"></div>
     <ol id="list"></ol>
     <div class="row"><a class="b dk" id="route" href="#" target="_blank" rel="noopener">Rota no Google Maps</a></div>
   </section>
@@ -563,13 +566,23 @@ function seguir(ini,pos){
   return muda.length?{de,ate:c,n:muda.length,fx:dep.filter(x=>x.cf&&x.status==='pendente').length}:null;
 }
 const baAb=new Set();
+/* filtro de conferência: vale pros bairros e pra lista ao mesmo tempo e fica guardado */
+const passa=s=>S.flt==='falta'?!s.cf:S.flt==='cf'?!!s.cf:true;
+function filtros(ord){
+  const c=ord.filter(s=>s.cf).length;
+  const B=[['falta','Falta conferir',ord.length-c],['cf','Conferidos',c],['','Todos',ord.length]];
+  document.querySelectorAll('.flt').forEach(d=>{d.hidden=!ord.length;d.innerHTML=B.map(([k,n,q])=>{const on=(S.flt||'')===k;return `<button type="button" data-flt="${k}" class="${on?'y':''}" aria-pressed="${on}">${n} (${q})</button>`}).join('')+(S.flt&&!ord.some(passa)?`<p class="note" style="flex-basis:100%">${S.flt==='falta'?'Tudo conferido.':'Nada conferido ainda.'}</p>`:'')});
+  $('list').className=ord.length&&S.flt?'f-'+S.flt:'';
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-flt]');if(!b)return;const box=b.closest('.flt'),y=box.getBoundingClientRect().top;
+  S.flt=b.dataset.flt;if(!S.flt)delete S.flt;save();render();window.scrollBy(0,box.getBoundingClientRect().top-y)});
 /* resumo: bairros na ordem da rota, com os números de cada um */
 function bairros(ord){
   const d=$('baS');d.hidden=!(S.seq&&S.seq.length&&ord.length);if(d.hidden)return;if(S.vb)d.open=true;
   const r=[];ord.forEach(s=>{const b=s.bz||s.bairro||'Sem bairro',u=r[r.length-1];if(u&&norm(u.b)===norm(b))u.l.push(s);else r.push({b,l:[s]})});
-  $('baL').innerHTML=r.map(x=>{const i=etq(x.l[0])||'?',f=etq(x.l[x.l.length-1])||'?',k=x.l[0].id,c=x.l.filter(s=>s.cf).length;
+  $('baL').innerHTML=r.map(x=>{const v=x.l.filter(passa);if(!v.length)return '';const i=etq(x.l[0])||'?',f=etq(x.l[x.l.length-1])||'?',k=x.l[0].id,c=x.l.filter(s=>s.cf).length;
     return `<details class="ba" data-ba="${k}"${baAb.has(k)?' open':''}><summary><b>${esc(i===f?i:i+' a '+f)}</b><span>${esc(x.b)} <span class="f">${x.l.length} parada${x.l.length>1?'s':''}${c?' · '+c+' conferida'+(c>1?'s':''):''}</span></span></summary>`
-      +x.l.map(s=>`<div class="nl" data-ir="${s.id}">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}${pk(s)}</div><div class="f">${esc([s.nome,s.obs].filter(Boolean).join(' · '))}</div>${foi(s)}</div>${s.cf?'<span class="cfT">✓</span>':`<button class="sm ok" data-a="cf" data-id="${s.id}">Conferi</button>`}</div>`).join('')+'</details>'}).join('');
+      +v.map(s=>`<div class="nl" data-ir="${s.id}">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}${pk(s)}</div><div class="f">${esc([s.nome,s.obs].filter(Boolean).join(' · '))}</div>${foi(s)}</div>${s.cf?'<span class="cfT">✓</span>':`<button class="sm ok" data-a="cf" data-id="${s.id}">Conferi</button>`}</div>`).join('')+'</details>'}).join('');
 }
 /* s.hs = números que podem estar escritos no pacote; s.hc = era conferido (número certo) */
 const foi=s=>!s.hs||!s.hs.length||s.cf?'':s.hc&&s.hs[0]===etq(s)?'<div class="f"><b>O número continua o mesmo</b></div>':`<div class="f">No pacote ${s.hc?'está':'pode estar'} <b>${esc(s.hs.join(' ou '))}</b> → escreva <b>${esc(etq(s))}</b></div>`;
@@ -695,7 +708,7 @@ function render(){
     r.textContent=p.length>1?`Próximas ${p.length} no Maps`:'Última no Maps';r.hidden=false;
   }else r.hidden=true;
   {const c=ord.filter(s=>s.cf).length;$('cfN').textContent=ord.length?'Conferidos: '+c+' de '+ord.length+' que faltam entregar':''}
-  drawMap(ord);buscar();bairros(ord);
+  drawMap(ord);buscar();filtros(ord);bairros(ord);
   const nf=S.stops.filter(s=>s.status==='pendente'&&!numbered(s)).length;
   $('finR').hidden=!nf;if(!finBusy)$('fin').textContent='Terminei as fotos: fazer a rota e numerar ('+nf+(nf>1?' paradas)':' parada)');
   $('numR').hidden=!S.stops.some(s=>s.rn&&s.status==='pendente');
@@ -1340,6 +1353,7 @@ $('baS').addEventListener('toggle',()=>{if(!$('baS').open&&S.vb){delete S.vb;sav
 $('baL').addEventListener('toggle',e=>{const k=e.target.dataset.ba;if(!k)return;e.target.open?baAb.add(k):baAb.delete(k)},true);
 const irAte=e=>{if(e.target.closest('[data-a]'))return;const d=e.target.closest('[data-ir]');if(!d)return;
   const li=document.querySelector('[data-li="'+d.dataset.ir+'"]');if(!li)return;
+  if(getComputedStyle(li).display==='none'){delete S.flt;save();render();const n=document.querySelector('[data-li="'+d.dataset.ir+'"]');buSel=d.dataset.ir;n.classList.add('achou');$('buQ').blur();n.scrollIntoView({behavior:'smooth',block:'center'});return}
   buSel=d.dataset.ir;document.querySelectorAll('.achou').forEach(x=>x.classList.remove('achou'));li.classList.add('achou');$('buQ').blur();li.scrollIntoView({behavior:'smooth',block:'center'})};
 $('buR').addEventListener('click',irAte);$('baL').addEventListener('click',irAte);
 showHome();rotaCarro();
