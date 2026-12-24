@@ -509,6 +509,7 @@ function mover(s){
 }
 /* letra só na parte já conferida; dali pra baixo é sempre sequência. Um conferido solto lá na frente não conta */
 function renum(){
+  if(S.trv)return;/* travado: número dado não muda mais; quem entra ganha letra */
   let u=-1,f=0;S.seq.forEach((id,i)=>{const x=byId(id);if(!x||x.cf||x.status!=='pendente'){f++;if(x&&f*2>=i+1)u=i}});
   if(S.anc)u=Math.max(u,S.seq.indexOf(S.anc));
   if(u<0)return;
@@ -536,14 +537,14 @@ function autoEncaixe(){
 }
 function encaixar(s,r,pos){
   const n=r.trim().toUpperCase().replace(/\s+/g,'');if(!/^\d+[A-Z]?$/.test(n)){toast('Escreva o número. Exemplo: 21');return false}
-  const al0=n==='0'?null:S.stops.find(x=>x!==s&&etq(x)===n);
+  const al0=n==='0'?null:S.stops.find(x=>x!==s&&etq(x)===n),antes=etq(s);
   if(n!=='0'&&!al0){toast('Não achei o número '+n);return false}
   if(!numbered(s)){const m=S.stops.reduce((m,x)=>Math.max(m,...Object.values(x.rn||{0:0})),0)+1;s.rn=s.rn||{};const v=Object.values(s.rn)[0]??m;kinds(s).forEach(k=>{if(s.rn[k]==null)s.rn[k]=v})}
   /* entra no fim do grupo: 21, 21A, 21B... */
   const q=S.seq.filter(i=>i!==s.id);let al=al0;
   if(al0){const bs=n.replace(/[A-Z]$/,''),gr=S.stops.filter(x=>x!==s&&x.lt&&x.lt.replace(/[A-Z]$/,'')===bs);
     const c=gr.reduce((m,x)=>Math.max(m,x.lt.charCodeAt(x.lt.length-1)),64)+1;if(c>90){toast('Já tem letras demais no '+bs);return false}
-    [al0,...gr].forEach(x=>{if(q.indexOf(x.id)>q.indexOf(al.id))al=x});s.lt=bs+String.fromCharCode(c)}
+    [al0,...gr].forEach(x=>{if(q.indexOf(x.id)>q.indexOf(al.id))al=x});s.lt=bs+String.fromCharCode(c);if(S.trv&&antes&&antes!==s.lt)s.hs=[...(s.hs||[]),antes]}
   q.splice((al?q.indexOf(al.id):-1)+1,0,s.id);S.seq=q;
   /* sem lugar no mapa (ou pos = mapa errou a rua): usa o lugar do vizinho */
   if(al&&al.lat!=null&&(s.lat==null||(pos&&dist(s,al)>1))){s.lat=al.lat;s.lon=al.lon;s.aprox=1;delete s.fail}
@@ -639,8 +640,16 @@ function bairros(ord){
   const r=[];ord.forEach(s=>{const b=s.bairro||'Sem bairro',u=r[r.length-1];if(u&&norm(u.b)===norm(b))u.l.push(s);else r.push({b,l:[s]})});
   $('baL').innerHTML=r.map(x=>{const i=etq(x.l[0])||'?',f=etq(x.l[x.l.length-1])||'?',k=x.l[0].id,c=x.l.filter(s=>s.cf).length;
     return `<details class="ba" data-ba="${k}"${baAb.has(k)?' open':''}><summary><b>${esc(i===f?i:i+' a '+f)}</b><span>${esc(x.b)} <span class="f">${x.l.length} parada${x.l.length>1?'s':''}${c?' · '+c+' conferida'+(c>1?'s':''):''}</span></span></summary>`
-      +x.l.map(s=>`<div class="nl" data-ir="${s.id}">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}${pk(s)}</div><div class="f">${esc([s.nome,s.obs].filter(Boolean).join(' · '))}</div></div>${s.cf?'<span class="cfT">✓</span>':`<button class="sm ok" data-a="cf" data-id="${s.id}">Conferi</button>`}</div>`).join('')+'</details>'}).join('');
+      +x.l.map(s=>`<div class="nl" data-ir="${s.id}">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}${pk(s)}</div><div class="f">${esc([s.nome,s.obs].filter(Boolean).join(' · '))}</div>${foi(s)}</div>${s.cf?'<span class="cfT">✓</span>':`<button class="sm ok" data-a="cf" data-id="${s.id}">Conferi</button>`}</div>`).join('')+'</details>'}).join('');
 }
+/* números que cada parada já teve hoje (só números) e trava: daqui pra frente nada renumera sozinho */
+function historico(){
+  if(S.trv||![].concat(S.ac||[]).includes('24-12-f'))return;
+  const H={"142":"39 47 55","100":"40 48 56","195":"41 49 57","180":"42 50 58","194":"43 51 59","59":"44 52 60","153":"45 53 61","4":"46 54 62","147":"47 55 63","165":"48 56 64","17":"49 57 65","161":"50 58 66","1":"51 59 67","123":"52 60 68","103":"53 61 69","174":"54 62 70","24":"55 63 71","76":"56 65 73","61":"57 38H 46 54","190":"58 66 74","171":"59 67 75","44":"60 68 39F 45","139":"61 69 39G 46","28":"62 70 39H 47","9":"63 38B 40 48","112":"38C 41 49","27":"65 38D 42 50","128":"66 38E 43 51","64":"67 71 39E","0":"68 72 39D","170":"69 73 39C","145":"70 74 39B","179":"71 75 39A","77":"72 76","7":"73 77","137":"74 79","163":"75 80","113":"76 81","167":"77 82","47":"78 83","87":"79 84","75":"80 85","129":"81 86","22":"82 87","36":"83 88","108":"84 89","57":"85 90","73":"86 91","25":"87 92","131":"88 93","189":"89 94","176":"90 95","117":"91 96","162":"92 97","65":"93 98","173":"94 99","63":"95 100","88":"96 101","46":"97 102","134":"98 103","60":"99 104","54":"100 105","136":"101 106","83":"102 38A","23":"103 107","70":"104 108","39":"105 109","56":"106 110","11":"107 111","105":"108 112","26":"109 113","16":"110 114","38":"111 115","53":"112 116","90":"113 117","51":"114 118","110":"115 119","13":"116 120","164":"117 121","127":"118 122","12":"119 123","187":"120 124","89":"121 125","172":"122 126","111":"123 127","72":"124 128","151":"125 129","21":"126 130","42":"127 131","99":"128 132","49":"129 133","34":"130 134","31":"131 135","14":"132 136","144":"133 137","152":"134 138","80":"135 139","191":"136 140","175":"137 141","58":"138 142","30":"139 143","74":"140 144","5":"141 145","81":"142 146","185":"143 147","71":"144 148","91":"145 149","158":"146 150","130":"147 151","177":"148 152","150":"149 153","126":"150 154","143":"151 155","52":"152 156","33":"153 157","92":"154 158","102":"155 159","135":"156 160","168":"157 161","94":"158 162","78":"159 163","45":"160 164","62":"161 165","178":"162 166","19":"163 167","169":"164 168","125":"165 169","66":"166 170","116":"167 171","114":"168 173","118":"169 174","146":"170 175","10":"171 176","182":"173 177","155":"174 178","124":"175 179","67":"176 180","40":"177 181","86":"178 182","79":"179 183","2":"180 184","154":"181 185","84":"182 186","69":"183 187","20":"184 188","18":"185 189","95":"186 192","37":"187 193","97":"188 38G 45 53","68":"189 38F 44 52","157":"194","159":"193 195","96":"194 196","132":"55A 64 72","192":"73A 78"};
+  S.stops.forEach(s=>{const h=H[s.id.slice(4)];if(s.id.startsWith('im24')&&h)s.hs=h.split(' ').filter(x=>x!==etq(s))});
+  S.trv=1;save();render();
+}
+const foi=s=>s.hs&&s.hs.length?`<div class="f">já foi ${esc(s.hs.join(' e '))}</div>`:'';
 /* o que mudou de lugar: fica na tela até tocar em Entendi, mesmo fechando a página */
 function mostraMud(){
   const m=(S.mud||[]).map(byId).filter(s=>s&&s.status==='pendente');if(!m.length)return;
@@ -656,11 +665,13 @@ function buscar(){
   if(q.length<2&&!/^\d+$/.test(q)){box.innerHTML='';return}
   const ps=q.split(' ').filter(w=>!/^(rua|r|avenida|av|de|da|do|dos|das|n)$/.test(w));
   if(!ps.length){box.innerHTML='';return}
-  const r=buOrd.map((s,i)=>({s,i})).filter(({s})=>{const w=som([s.end,s.bairro,s.nome,s.obs,etq(s)].join(' ')).split(' ');return ps.every(p=>w.some(x=>/^\d+$/.test(p)?x===p:x.startsWith(p)))});
+  const velho=s=>/^\d+[a-z]?$/.test(q)&&(s.hs||[]).some(x=>x.toLowerCase()===q);
+  const r=buOrd.map((s,i)=>({s,i})).filter(({s})=>{const w=som([s.end,s.bairro,s.nome,s.obs,etq(s)].join(' ')).split(' ');return ps.every(p=>w.some(x=>/^\d+$/.test(p)?x===p:x.startsWith(p)))||(velho(s))});
+  if(/^\d+[a-z]?$/.test(q))r.sort((a,b)=>(etq(b.s).toLowerCase()===q)-(etq(a.s).toLowerCase()===q)||velho(b.s)-velho(a.s));
   box.innerHTML=r.length?`<p class="note">${r.length} ${r.length>1?'achados':'achado'}. Toque pra ir até ele na lista.</p>`+r.slice(0,15).map(({s,i})=>{
     const a=i?buOrd[i-1]:null,na=a&&a.status==='pendente'?etq(a):'';
     const st=s.status==='entregue'?'✓ Já entregue':s.status==='problema'?'Não entregue: '+esc(s.motivo):!numbered(s)?'Sem número ainda':s.lat==null?'Mapa não achou: está no fim da rota':na?'Vem depois do '+na:'Próxima entrega';
-    return `<div class="nl" data-ir="${s.id}">${badges(s)}<div>${s.lt||s.ant?`<div class="f">era o ${esc(s.ant||Object.values(s.rn||{})[0])}</div>`:''}<div style="font-weight:700">${esc(s.end)}${pk(s)}</div><div class="f">${esc([s.bairro,s.nome].filter(Boolean).join(' · '))}</div><div class="f"><b>${st}</b></div></div></div>`}).join('')
+    return `<div class="nl" data-ir="${s.id}">${badges(s)}<div>${velho(s)?`<div style="color:var(--bad);font-weight:700">Já foi ${esc(q.toUpperCase())}. Agora é ${esc(etq(s))}: corrija no pacote</div>`:foi(s)}<div style="font-weight:700">${esc(s.end)}${pk(s)}</div><div class="f">${esc([s.bairro,s.nome].filter(Boolean).join(' · '))}</div><div class="f"><b>${st}</b></div></div></div>`}).join('')
     +(r.length>15?'<p class="note">Tem mais: escreva o número da casa.</p>':'')
    :'<p class="note"><b>Não está na rota.</b> Tente só um pedaço do nome da rua.</p>';
 }
@@ -696,6 +707,7 @@ function render(){
     <div>
       <div class="t">${esc(s.end)}${pk(s)}</div>
       <div class="st">${esc([s.bairro,s.nome,s.fone].filter(Boolean).join(' · '))}${s.status==='pendente'&&s._d!=null&&me?' · '+fkm(s._d):''}</div>
+      ${s.status==='pendente'?foi(s):''}
       ${s.status==='pendente'&&(S.mud||[]).includes(s.id)?'<div class="st p"><b>Mudou de lugar</b></div>':''}
       ${s.status==='pendente'&&s.pelocep?`<div class="st p">Achado pelo CEP (${esc(s.pelocep)}): confira</div>`:''}
       ${s.status==='pendente'&&s.lat==null?`<div class="st p">${s.fail?'Não achei no mapa: aperte Marcar no mapa':'Procurando no mapa...'}</div>`:''}
@@ -1365,7 +1377,7 @@ const irAte=e=>{if(e.target.closest('[data-a]'))return;const d=e.target.closest(
   const li=document.querySelector('[data-li="'+d.dataset.ir+'"]');if(!li)return;
   buSel=d.dataset.ir;document.querySelectorAll('.achou').forEach(x=>x.classList.remove('achou'));li.classList.add('achou');$('buQ').blur();li.scrollIntoView({behavior:'smooth',block:'center'})};
 $('buR').addEventListener('click',irAte);$('baL').addEventListener('click',irAte);
-showHome();acertos();encaixeFim();loteE();loteF();mostraMud();
+showHome();acertos();encaixeFim();loteE();loteF();historico();mostraMud();
 try{localStorage.removeItem(K+'-gps')}catch(e){}
 geocode();
 }
