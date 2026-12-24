@@ -494,15 +494,19 @@ function gpsOn(){
 function mover(s){
   if(!S.seq||!S.seq.length){toast('Primeiro numere a rota');return false}
   const r=prompt('Entregar '+s.end+' depois de qual número? (0 = agora, antes de todos)');if(r==null)return false;
-  const n=parseInt(r,10);if(!(n>=0)){toast('Escreva só o número');return false}
-  const al=n?S.stops.find(x=>x!==s&&Object.values(x.rn||{}).includes(n)):null;
-  if(n&&!al){toast('Não achei o número '+n);return false}
+  const n=r.trim().toUpperCase().replace(/\s+/g,'');if(!/^\d+[A-Z]?$/.test(n)){toast('Escreva o número. Exemplo: 21');return false}
+  const al0=n==='0'?null:S.stops.find(x=>x!==s&&etq(x)===n);
+  if(n!=='0'&&!al0){toast('Não achei o número '+n);return false}
   if(!numbered(s)){const m=S.stops.reduce((m,x)=>Math.max(m,...Object.values(x.rn||{0:0})),0)+1;s.rn=s.rn||{};const v=Object.values(s.rn)[0]??m;kinds(s).forEach(k=>{if(s.rn[k]==null)s.rn[k]=v})}
-  const q=S.seq.filter(i=>i!==s.id),i=al?q.indexOf(al.id):-1;
-  q.splice(i+1,0,s.id);S.seq=q;
+  /* entra no fim do grupo: 21, 21A, 21B... */
+  const q=S.seq.filter(i=>i!==s.id);let al=al0;
+  if(al0){const bs=n.replace(/[A-Z]$/,''),gr=S.stops.filter(x=>x!==s&&x.lt&&x.lt.replace(/[A-Z]$/,'')===bs);
+    const c=gr.reduce((m,x)=>Math.max(m,x.lt.charCodeAt(x.lt.length-1)),64)+1;if(c>90){toast('Já tem letras demais no '+bs);return false}
+    [al0,...gr].forEach(x=>{if(q.indexOf(x.id)>q.indexOf(al.id))al=x});s.lt=bs+String.fromCharCode(c)}
+  q.splice((al?q.indexOf(al.id):-1)+1,0,s.id);S.seq=q;
   /* sem lugar no mapa ou longe do vizinho (mapa errou a rua): usa o lugar do vizinho */
   if(al&&al.lat!=null&&(s.lat==null||dist(s,al)>1)){s.lat=al.lat;s.lon=al.lon;s.aprox=1;delete s.fail}
-  RT.ord=null;RT.fail=0;lastKey='';toast(n?'Agora vem depois do '+n:'Agora é a próxima entrega');return true;
+  RT.ord=null;RT.fail=0;lastKey='';toast(al?'Escreva '+s.lt+' no pacote':'Agora é a próxima entrega');return true;
 }
 let buOrd=[],buSel='';
 const som=t=>nn(t).replace(/[^a-z0-9 ]/g,' ').replace(/ph/g,'f').replace(/qu(?=[ei])/g,'k').replace(/ch/g,'x').replace(/h/g,'').replace(/[cq](?![ei])/g,'k').replace(/[cz](?=[ei])|z|ç/g,'s').replace(/y/g,'i').replace(/w/g,'v').replace(/([a-z])\1+/g,'$1').replace(/\s+/g,' ').trim();
@@ -511,11 +515,11 @@ function buscar(){
   if(q.length<2&&!/^\d+$/.test(q)){box.innerHTML='';return}
   const ps=q.split(' ').filter(w=>!/^(rua|r|avenida|av|de|da|do|dos|das|n)$/.test(w));
   if(!ps.length){box.innerHTML='';return}
-  const r=buOrd.map((s,i)=>({s,i})).filter(({s})=>{const w=som([s.end,s.bairro,s.nome,s.obs,...Object.values(s.rn||{})].join(' ')).split(' ');return ps.every(p=>w.some(x=>/^\d+$/.test(p)?x===p:x.startsWith(p)))});
+  const r=buOrd.map((s,i)=>({s,i})).filter(({s})=>{const w=som([s.end,s.bairro,s.nome,s.obs,s.lt,...Object.values(s.rn||{})].join(' ')).split(' ');return ps.every(p=>w.some(x=>/^\d+$/.test(p)?x===p:x.startsWith(p)))});
   box.innerHTML=r.length?`<p class="note">${r.length} ${r.length>1?'achados':'achado'}. Toque pra ir até ele na lista.</p>`+r.slice(0,15).map(({s,i})=>{
-    const a=i?buOrd[i-1]:null,na=a&&a.status==='pendente'?Object.values(a.rn||{})[0]:null;
+    const a=i?buOrd[i-1]:null,na=a&&a.status==='pendente'?etq(a):'';
     const st=s.status==='entregue'?'✓ Já entregue':s.status==='problema'?'Não entregue: '+esc(s.motivo):!numbered(s)?'Sem número ainda':s.lat==null?'Mapa não achou: está no fim da rota':na?'Vem depois do '+na:'Próxima entrega';
-    return `<div class="nl" data-ir="${s.id}">${badges(s)}<div><div style="font-weight:700">${esc(s.end)}${pk(s)}</div><div class="f">${esc([s.bairro,s.nome].filter(Boolean).join(' · '))}</div><div class="f"><b>${st}</b></div></div></div>`}).join('')
+    return `<div class="nl" data-ir="${s.id}">${badges(s)}<div>${s.lt?`<div class="f">era o ${Object.values(s.rn||{})[0]}</div>`:''}<div style="font-weight:700">${esc(s.end)}${pk(s)}</div><div class="f">${esc([s.bairro,s.nome].filter(Boolean).join(' · '))}</div><div class="f"><b>${st}</b></div></div></div>`}).join('')
     +(r.length>15?'<p class="note">Tem mais: escreva o número da casa.</p>':'')
    :'<p class="note"><b>Não está na rota.</b> Tente só um pedaço do nome da rua.</p>';
 }
@@ -593,7 +597,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-tr]');if(!
 /* ===== numeração fixa por cor: vermelho J&T, azul iMile ===== */
 const kinds=s=>{const k=Object.keys(tpOf(s)).filter(x=>tpOf(s)[x]>0);return k.length?k:['x']};
 const rnB=(k,n)=>`<span class="rn rn-${k}">${n??'?'}</span>`;
-const badges=s=>kinds(s).map(k=>rnB(k,(s.rn||{})[k])).join('');
+/* s.lt = etiqueta com letra (ex.: 21A) de parada encaixada depois de outra */
+const badges=s=>kinds(s).map(k=>rnB(k,s.lt||(s.rn||{})[k])).join('');
+const etq=s=>s.lt||String(Object.values(s.rn||{})[0]??'');
 const numbered=s=>kinds(s).every(k=>k==='x'||(s.rn||{})[k]);
 const byId=id=>S.stops.find(s=>s.id===id);
 function heurOrder(list,ini){
@@ -641,7 +647,7 @@ function showNums(){
     const pk=(s.pk&&s.pk.length)?s.pk:[{f:s.foto||0,k:kinds(s)[0]}];
     pk.forEach(p=>rows.push({s,f:p.f||0,th:p.th,k:p.k||kinds(s)[0]}))});
   rows.sort((a,b)=>a.f-b.f);
-  $('numL').innerHTML=rows.map(r=>`<div class="nl">${rnB(r.k,(r.s.rn||{})[r.k])}${r.th?`<img src="${r.th}" alt="">`:'<span></span>'}<div><div style="font-weight:700">${esc(r.s.end)}</div><div class="f">${r.f?'Foto '+r.f+' · ':''}${esc([r.s.nome,r.s.bairro].filter(Boolean).join(' · '))}</div></div></div>`).join('')||'<p class="note">Nenhum pacote numerado.</p>';
+  $('numL').innerHTML=rows.map(r=>`<div class="nl">${rnB(r.k,r.s.lt||(r.s.rn||{})[r.k])}${r.th?`<img src="${r.th}" alt="">`:'<span></span>'}<div><div style="font-weight:700">${esc(r.s.end)}</div><div class="f">${r.f?'Foto '+r.f+' · ':''}${esc([r.s.nome,r.s.bairro].filter(Boolean).join(' · '))}</div></div></div>`).join('')||'<p class="note">Nenhum pacote numerado.</p>';
   $('numP').hidden=false;$('numP').scrollIntoView({behavior:'smooth'});
 }
 function thumb(blob){return new Promise(ok=>{createImageBitmap(blob).then(bm=>{const k=160/Math.max(bm.width,bm.height),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.6))}).catch(()=>ok(''))})}
@@ -1087,7 +1093,7 @@ $('numB').addEventListener('click',showNums);
 $('numX').addEventListener('click',()=>{$('numP').hidden=true});
 $('numReset').addEventListener('click',()=>{const c=S.stops.filter(s=>s.cf&&s.status==='pendente').length;if(c){toast('Travado: '+c+' conferido(s). Destrave antes de apagar');return}$('numAsk').classList.add('on')});
 $('numN').addEventListener('click',()=>$('numAsk').classList.remove('on'));
-$('numY').addEventListener('click',()=>{S.stops.forEach(s=>{if(s.status==='pendente')delete s.rn});S.seq=null;RT.ord=null;lastKey='';save();render();$('numAsk').classList.remove('on');$('numP').hidden=true;toast('Numeração apagada')});
+$('numY').addEventListener('click',()=>{S.stops.forEach(s=>{if(s.status==='pendente'){delete s.rn;delete s.lt}});S.seq=null;RT.ord=null;lastKey='';save();render();$('numAsk').classList.remove('on');$('numP').hidden=true;toast('Numeração apagada')});
 $('clr').addEventListener('click',()=>$('clrAsk').classList.add('on'));
 $('clrN').addEventListener('click',()=>$('clrAsk').classList.remove('on'));
 $('clrY').addEventListener('click',()=>{
@@ -1112,7 +1118,7 @@ function drawMap(ord){
     line.push([s.lat,s.lon]);
     const kk=kinds(s),wd=kk.length*38;
     L.marker([s.lat,s.lon],{zIndexOffset:i?0:1000,icon:L.divIcon({className:'',html:`<div class="pinw${i?'':' nx'}">${badges(s)}</div>`,iconSize:[wd,34],iconAnchor:[wd/2,17]})})
-     .bindPopup(`${kk.map(k=>(k==='jt'?'J&T ':k==='im'?'iMile ':'')+'<b>'+((s.rn||{})[k]??'?')+'</b>').join(' · ')}${(s.pac||1)>1?' · <b>'+s.pac+' pacotes</b>':''}<br>${esc(s.end)}${s.bairro?'<br>'+esc(s.bairro):''}${s.nome?'<br>'+esc(s.nome):''}`).addTo(ML);
+     .bindPopup(`${kk.map(k=>(k==='jt'?'J&T ':k==='im'?'iMile ':'')+'<b>'+(s.lt||((s.rn||{})[k]??'?'))+'</b>').join(' · ')}${(s.pac||1)>1?' · <b>'+s.pac+' pacotes</b>':''}<br>${esc(s.end)}${s.bairro?'<br>'+esc(s.bairro):''}${s.nome?'<br>'+esc(s.nome):''}`).addTo(ML);
   });
   const road=RT.ord&&pts.length&&pts.every(s=>RT.geo[s.id]);
   if(road){
