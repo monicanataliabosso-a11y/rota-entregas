@@ -247,7 +247,7 @@ h1{font-size:30px}
   <section>
     <h2>Ordem da rota</h2>
     <div class="row" style="margin:0 0 10px" hidden><button class="ok" type="button" id="share">Mandar rota pro Vanderson (WhatsApp)</button></div>
-    <p class="sub">A rota mais curta saindo da sua casa. O número no círculo é o da entrega.</p>
+    <p class="sub">Entregou fora da ordem? A rota se refaz de onde você está. O número do pacote não muda.</p>
     <p class="sub" id="cfN"></p>
     <div class="row flt"></div>
     <ol id="list"></ol>
@@ -328,11 +328,13 @@ const fkm=k=>k<1?Math.round(k*1000/10)*10+' m':k.toFixed(1).replace('.',',')+' k
 /* rota pelas ruas (TomTom Routing): melhor ordem de moto, saindo e voltando pra casa */
 let RT={ord:null,home:'',km:{},prev:{},geo:{},busy:false,fail:0};
 const homeKey=()=>S.home?S.home.lat.toFixed(5)+','+S.home.lon.toFixed(5):'';
+/* de onde sai a próxima entrega: do lugar da última finalizada; no começo do dia, de casa */
+const saida=()=>{const v=S.lastV,x=v&&v.lat!=null&&byId(v.id);return x&&x.status!=='pendente'?v:S.home||me};
 async function roadRoute(){
-  const ini=S.home||me;if(!ini||RT.busy||!TKEY)return;
+  const ini=saida();if(!ini||RT.busy||!TKEY)return;
   const p=S.stops.filter(s=>s.status==='pendente'&&s.lat!=null);
   if(!p.length)return;
-  if(RT.ord&&RT.home===homeKey()&&p.every(s=>RT.ord.includes(s.id)))return;
+  if(RT.ord&&RT.home===homeKey()&&(S.seq&&S.seq.length?RT.ok:p.every(s=>RT.ord.includes(s.id))))return;
   if(RT.fail>2)return;
   RT.busy=true;
   try{
@@ -342,31 +344,52 @@ async function roadRoute(){
     let seq=[],legs=[],de=ini;
     for(let i=0;i<geo.length;i+=LIM){
       const g0=geo.slice(i,i+LIM),fim=i+LIM>=geo.length;
-      const pts=[de,...g0,...(fim?[ini]:[])].map(x=>x.lat.toFixed(6)+','+x.lon.toFixed(6)).join(':');
+      const pts=[de,...g0,...(fim?[S.home||ini]:[])].map(x=>x.lat.toFixed(6)+','+x.lon.toFixed(6)).join(':');
       const u='https://api.tomtom.com/routing/1/calculateRoute/'+pts+'/json?key='+TKEY+'&travelMode=car&routeType=fastest'+(geo.length>1&&!fixa?'&computeBestOrder=true':'');
       const r=await fetch(u);if(!r.ok)throw 0;const j=await r.json();
       let sq=g0.slice();
       if(j.optimizedWaypoints){sq=[];j.optimizedWaypoints.forEach(w=>sq[w.optimizedIndex]=g0[w.providedIndex])}
       seq.push(...sq);legs.push(...j.routes[0].legs.slice(0,g0.length));de=g0[g0.length-1];
     }
-    const km={},prev={},g={};let pv='h';
+    const km={},prev={},g={};let pv=ini.id||'h';
     seq.forEach((s,i)=>{km[s.id]=legs[i].summary.lengthInMeters/1000;prev[s.id]=pv;g[s.id]=legs[i].points.map(q=>[q.latitude,q.longitude]);pv=s.id});
     RT={ord:seq.map(s=>s.id),home:homeKey(),km,prev,geo:g,busy:false,fail:0};
     lastKey='';render();
   }catch(e){RT.busy=false;RT.fail++}
 }
 
+/* S.seq = ordem dos NÚMEROS (nunca muda aqui). S.rd = ordem de ANDAR, refeita quando entrega fora da sequência */
+function caminho(){
+  const pd=S.seq.map(byId).filter(s=>s&&s.status==='pendente');if(!S.rd)return pd;
+  const o=S.rd.map(byId).filter(s=>s&&pd.includes(s));
+  /* quem entrou depois (acréscimo, mudar ordem, desfazer) vai logo atrás do vizinho de número */
+  pd.forEach((s,i)=>{if(!o.includes(s))o.splice(i?o.indexOf(pd[i-1])+1:0,0,s)});
+  return o;
+}
+function refazer(){
+  RT.ord=null;RT.fail=0;const v=saida();if(!S.seq||!S.seq.length||!v)return;
+  const pd=caminho(),g=pd.filter(s=>s.lat!=null),sem=pd.filter(s=>s.lat==null);if(!g.length)return;
+  const zb=x=>norm(x.bz||x.bairro||''),c=(a,b)=>dist(a,b)+(a.end&&b.end&&zb(a)!==zb(b)?.5:0);/* trocar de bairro custa 500 m: não larga bairro pela metade */
+  let cur=byId(v.id)?{...byId(v.id),lat:v.lat,lon:v.lon}:v;const P=[],left=g.slice();
+  while(left.length){let bi=0,bd=Infinity;left.forEach((s,i)=>{const d=c(cur,s);if(d<bd){bd=d;bi=i}});cur=left.splice(bi,1)[0];P.push(cur)}
+  /* a próxima fica sendo a mais perto; do resto tira as idas e vindas */
+  if(S.home)P.push(S.home);let imp=true,k=0;const n=P.length;
+  while(imp&&k++<50){imp=false;for(let i=1;i<n-2;i++)for(let j=i+1;j<n-(S.home?1:0);j++){const a=P[i-1],b=P[i],e=P[j],d=P[j+1];
+    if(c(a,e)+(d?c(b,d):0)<c(a,b)+(d?c(e,d):0)-1e-6){P.splice(i,j-i+1,...P.slice(i,j+1).reverse());imp=true}}}
+  if(S.home)P.pop();S.rd=[...P,...sem].map(s=>s.id);lastKey='';
+}
+
 /* ordem: sempre a mais perto da posição atual, depois a mais perto dessa, e assim por diante */
 function order(){
   const p=S.stops.filter(s=>s.status==='pendente');
   const geo=p.filter(s=>s.lat!=null),nogeo=p.filter(s=>s.lat==null);
-  const ini=S.home||me;let cur=ini,out=[];
+  const ini=saida();let cur=ini,out=[];
   /* rota numerada: ordem fixa (S.seq); pacotes ainda sem número vão no fim */
   if(S.seq&&S.seq.length){
-    const sq=S.seq.map(byId).filter(s=>s&&s.status==='pendente'),rest=p.filter(s=>!sq.includes(s));
+    const sq=caminho(),rest=p.filter(s=>!sq.includes(s));
     const all=[...sq,...rest.filter(s=>s.lat!=null),...rest.filter(s=>s.lat==null)];
-    let prev=ini;all.forEach(s=>{if(s.lat==null){s._d=null;return}s._d=prev?(RT.km[s.id]!=null&&RT.prev[s.id]===(prev.id||'h')?RT.km[s.id]:dist(prev,s)):null;prev=s});
-    if(ini&&!RT.busy)setTimeout(roadRoute,0);
+    let prev=ini;RT.ok=true;all.forEach(s=>{if(s.lat==null){s._d=null;return}if(!prev||RT.prev[s.id]!==(prev.id||'h'))RT.ok=false;s._d=prev?(RT.km[s.id]!=null&&RT.prev[s.id]===(prev.id||'h')?RT.km[s.id]:dist(prev,s)):null;prev=s});
+    if(ini&&!RT.busy&&!RT.ok)setTimeout(roadRoute,0);
     return all;
   }
   if(!cur&&geo.length)cur=geo[0];
@@ -548,7 +571,7 @@ function encaixar(s,r,pos){
   if(al0){const bs=n.replace(/[A-Z]$/,''),gr=S.stops.filter(x=>x!==s&&x.lt&&x.lt.replace(/[A-Z]$/,'')===bs);
     const c=gr.reduce((m,x)=>Math.max(m,x.lt.charCodeAt(x.lt.length-1)),64)+1;if(c>90){toast('Já tem letras demais no '+bs);return false}
     [al0,...gr].forEach(x=>{if(q.indexOf(x.id)>q.indexOf(al.id))al=x});s.lt=bs+String.fromCharCode(c);if(antes&&antes!==s.lt){s.hs=[antes,...(s.hs||[])];s.hc=0}}
-  q.splice((al?q.indexOf(al.id):-1)+1,0,s.id);S.seq=q;
+  q.splice((al?q.indexOf(al.id):-1)+1,0,s.id);S.seq=q;if(S.rd)S.rd=S.rd.filter(i=>i!==s.id);
   /* sem lugar no mapa (ou pos = mapa errou a rua): usa o lugar do vizinho */
   if(al&&al.lat!=null&&(s.lat==null||(pos&&dist(s,al)>1))){s.lat=al.lat;s.lon=al.lon;s.aprox=1;delete s.fail}
   RT.ord=null;RT.fail=0;lastKey='';toast(al?'Escreva '+s.lt+' no pacote':'Agora é a próxima entrega');return true;
@@ -620,7 +643,7 @@ function comecarZero(){
     if(s.lat==null&&v.al&&v.al.lat!=null){s.lat=v.al.lat;s.lon=v.al.lon;s.aprox=1;delete s.fail}});
   seq.map(byId).forEach((s,i)=>{const e=etq(s);s.hc=s.cf?1:0;s.hs=(s.cf?[e]:[e,...(s.hs||[])]).filter((x,k,l)=>x&&l.indexOf(x)===k);
     s.rn={};kinds(s).forEach(k=>s.rn[k]=i+1);delete s.lt;delete s.cf;delete s.ant});
-  S.seq=seq;S.rz=1;S.trv=1;S.vb=1;delete S.mud;delete S.anc;baAb.clear();RT.ord=null;RT.fail=0;lastKey='';save();render();rotaCarro();toast('Rota nova pronta: de 1 a '+seq.length);
+  S.seq=seq;delete S.rd;delete S.vt;S.rz=1;S.trv=1;S.vb=1;delete S.mud;delete S.anc;baAb.clear();RT.ord=null;RT.fail=0;lastKey='';save();render();rotaCarro();toast('Rota nova pronta: de 1 a '+seq.length);
   $('baW').scrollIntoView({behavior:'smooth'});
 }
 function voltarRota(){
@@ -637,7 +660,7 @@ function rotaCarro(){
   d.innerHTML='<h2>Rota nova de carro</h2><p class="sub">Cada bairro uma vez só, do perto da sua casa pro longe. Nada muda até você tocar no botão.</p><div class="row"><button type="button" class="y" id="rcB">Começar do zero</button></div><p class="note">Todos os números mudam, até os conferidos. Dá pra voltar atrás.</p><details class="fold"><summary>Ver a ordem dos bairros</summary>'+l+'</details>';
   $('rcB').onclick=comecarZero;
 }
-const limpaTrava=()=>['trv','rz','bkp','anc','ac','a178','mud','vb'].forEach(k=>delete S[k]);
+const limpaTrava=()=>['trv','rz','bkp','anc','ac','a178','mud','vb','rd','vt'].forEach(k=>delete S[k]);
 let buOrd=[],buSel='';
 const som=t=>nn(t).replace(/[^a-z0-9 ]/g,' ').replace(/ph/g,'f').replace(/qu(?=[ei])/g,'k').replace(/ch/g,'x').replace(/h/g,'').replace(/[cq](?![ei])/g,'k').replace(/[cz](?=[ei])|z|ç/g,'s').replace(/y/g,'i').replace(/w/g,'v').replace(/([a-z])\1+/g,'$1').replace(/\s+/g,' ').trim();
 function buscar(){
@@ -710,7 +733,7 @@ function render(){
     r.textContent=p.length>1?`Próximas ${p.length} no Maps`:'Última no Maps';r.hidden=false;
   }else r.hidden=true;
   {const c=ord.filter(s=>s.cf).length;$('cfN').textContent=ord.length?'Conferidos: '+c+' de '+ord.length+' que faltam entregar':''}
-  $('exS').hidden=!(S.seq&&S.seq.length);drawMap(ord);buscar();filtros(ord);bairros(ord);
+  $('exS').hidden=!(S.seq&&S.seq.length);drawMap(ord);buscar();filtros(ord);bairros(S.rd&&S.seq?[...S.seq.map(byId).filter(s=>s&&ord.includes(s)),...ord.filter(s=>!S.seq.includes(s.id))]:ord);
   const nf=S.stops.filter(s=>s.status==='pendente'&&!numbered(s)).length;
   $('finR').hidden=!nf;if(!finBusy)$('fin').textContent='Terminei as fotos: fazer a rota e numerar ('+nf+(nf>1?' paradas)':' parada)');
   $('numR').hidden=!S.stops.some(s=>s.rn&&s.status==='pendente');
@@ -834,17 +857,20 @@ const find=id=>S.stops.find(s=>s.id===id);
 document.body.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;
   const s=find(b.dataset.id),a=b.dataset.a;if(!s)return;
-  if((a==='ok'||a==='mot')&&s.status==='pendente'&&s.lat!=null)legKm(s);
+  const fim=(a==='ok'||a==='mot')&&s.status==='pendente',fora=fim&&order()[0]!==s;
+  if(fim)S.vt={id:s.id,v:S.lastV||null,rd:S.rd||null};
+  if(fim&&s.lat!=null)legKm(s);
   if(a==='ok'){s.status='entregue';s.hora=hora();toast('Entregue às '+s.hora)}
   else if(a==='why'){$('why-'+s.id).classList.toggle('on');return}
   else if(a==='mot'){s.status='problema';s.motivo=b.dataset.m;s.hora=hora();toast('Anotado: '+s.motivo)}
-  else if(a==='re'){s.status='pendente';delete s.motivo;delete s.hora;delete s.km;if(S.lastV&&S.lastV.id===s.id)S.lastV=null}
+  else if(a==='re'){s.status='pendente';delete s.motivo;delete s.hora;delete s.km;if(S.vt&&S.vt.id===s.id){S.lastV=S.vt.v;if(S.vt.rd)S.rd=S.vt.rd;else delete S.rd;delete S.vt;lastKey=''}else if(S.lastV&&S.lastV.id===s.id)S.lastV=null}
   else if(a==='del'){S.stops=S.stops.filter(x=>x!==s);toast('Parada tirada')}
   else if(a==='cf'){s.cf=1;toast('Conferido: travado na rota')}
   else if(a==='uncf'){delete s.cf;toast('Destravado')}
   else if(a==='mv'){if(!mover(s))return}
   else if(a==='mk'){aimFor(s);return}
   else if(a==='ed'){editId=s.id;$('fe').value=s.end;$('fb').value=s.bairro||'';$('fn').value=s.nome||'';$('ff').value=s.fone||'';$('fo').value=s.obs||'';$('edS').hidden=false;$('edS').scrollIntoView({behavior:'smooth'});return}
+  if(fora){refazer();const x=order()[0];if(x)toast('Rota refeita daqui. Próxima: '+(etq(x)||x.end))}
   save();render();
   if(a==='ok'||a==='mot')scrollTo({top:0,behavior:'smooth'});
 });
@@ -1249,7 +1275,7 @@ function drawMap(ord){
   if(typeof L==='undefined')return;
   if(!M){M=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(M);ML=L.layerGroup().addTo(M)}
   ML.clearLayers();
-  const line=[];if(S.home)line.push([S.home.lat,S.home.lon]);else if(me)line.push([me.lat,me.lon]);
+  const line=[],de=saida();if(de)line.push([de.lat,de.lon]);
   if(S.home)L.marker([S.home.lat,S.home.lon],{zIndexOffset:1500,icon:L.divIcon({className:'',html:'<div class="pin" style="background:#1f9d55">⌂</div>',iconSize:[34,34],iconAnchor:[17,17]})}).bindPopup('<b>Casa</b> (saída da rota)').addTo(ML);
   pts.forEach((s,i)=>{
     line.push([s.lat,s.lon]);
@@ -1344,7 +1370,7 @@ $('share').addEventListener('click',async()=>{
   let o;try{o=await unpack(m[1])}catch(e){toast('Link da rota com defeito');return}
   const n=o.s.length,pend=S.stops.filter(s=>s.status==='pendente').length;
   const go=()=>{
-    limpaTrava();S.stops=o.s.map(x=>({id:x.i||uid(),num:x.n,status:'pendente',end:x.e,bairro:x.b,nome:x.m,fone:x.f,obs:x.o,...(x.rn?{rn:x.rn}:{}),...(x.z?{bz:x.z}:{}),...(x.tp?{tp:x.tp}:{}),pac:x.pc||1,...(x.la!=null?{lat:x.la,lon:x.lo}:{})}));S.seq=o.q||null;if(o.q)S.trv=1;RT.ord=null;
+    limpaTrava();S.lastV=null;S.stops=o.s.map(x=>({id:x.i||uid(),num:x.n,status:'pendente',end:x.e,bairro:x.b,nome:x.m,fone:x.f,obs:x.o,...(x.rn?{rn:x.rn}:{}),...(x.z?{bz:x.z}:{}),...(x.tp?{tp:x.tp}:{}),pac:x.pc||1,...(x.la!=null?{lat:x.la,lon:x.lo}:{})}));S.seq=o.q||null;if(o.q)S.trv=1;RT.ord=null;
     if(o.h)S.home=o.h;if(o.c)S.city=o.c;lastKey='';save();showHome();render();rotaCarro();geocode();toast('Rota recebida: '+n+' entregas');scrollTo({top:0});
   };
   if(!pend){go();return}
