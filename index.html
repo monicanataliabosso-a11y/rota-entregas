@@ -7,6 +7,7 @@
 <title>Rota de entregas</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet-rotate@0.2.8/dist/leaflet-rotate.js" integrity="sha384-MtIdllebpZyms2pw9K3YJl8BEqrKNQCdSFAySjeglab6z2PkeFdF4Lb9cDsnxQuG" crossorigin="anonymous"></script>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eceef1,#0f1114);--panel:light-dark(#fff,#1a1d22);--ink:light-dark(#16181d,#eef0f3);--mut:light-dark(#5d6470,#9aa2ad);--line:light-dark(#d5dae0,#2b3038);--asf:#16181d;--sig:#ffc400;--ok:#1f9d55;--bad:#d93025}
@@ -93,6 +94,7 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 .mapfull h2,.mapfull .sub{display:none}
 .mapfull .row{padding:8px;margin:0}
 #mapW{position:relative}
+.gira{position:absolute;right:10px;top:10px;z-index:500;background:#fff;color:#111;border:2px solid #999;border-radius:10px;padding:10px 14px;font:700 16px Barlow,sans-serif;width:auto;min-height:44px}#giN{top:64px}.gira[hidden]{display:none}
 #aim{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;z-index:600;pointer-events:none;display:none}
 #aim.on{display:block}
 #aim:before,#aim:after{content:'';position:absolute;background:#d93025}
@@ -1273,7 +1275,7 @@ function drawMap(ord){
   const pts=ord.filter(s=>s.lat!=null);
   $('mapS').hidden=false;
   if(typeof L==='undefined')return;
-  if(!M){M=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(M);ML=L.layerGroup().addTo(M)}
+  if(!M){M=L.map('map',{rotate:true,touchRotate:true,rotateControl:false,bearing:0});girarLiga();L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(M);ML=L.layerGroup().addTo(M)}
   ML.clearLayers();
   const line=[],de=saida();if(de)line.push([de.lat,de.lon]);
   if(S.home)L.marker([S.home.lat,S.home.lon],{zIndexOffset:1500,icon:L.divIcon({className:'',html:'<div class="pin" style="background:#1f9d55">⌂</div>',iconSize:[34,34],iconAnchor:[17,17]})}).bindPopup('<b>Casa</b> (saída da rota)').addTo(ML);
@@ -1293,6 +1295,11 @@ function drawMap(ord){
   if(key!==lastKey){lastKey=key;setTimeout(()=>{M.invalidateSize();fitAll()},50)}
 }
 $('fit').addEventListener('click',fitAll);
+/* girar o mapa: dois dedos ou botão. Se o recurso não carregar, o mapa segue normal e o botão some */
+function girarLiga(){if(!M.setBearing)return;const g=(id,tx,lb,fn)=>{const b=document.createElement('button');b.type='button';b.id=id;b.textContent=tx;b.setAttribute('aria-label',lb);b.className='gira';b.addEventListener('click',fn);$('mapW').appendChild(b);return b};
+  g('giR','↻ Girar','Girar o mapa',()=>M.setBearing((M.getBearing()+45)%360));
+  const n=g('giN','Voltar ao normal','Voltar o mapa ao normal',()=>M.setBearing(0));n.hidden=true;
+  M.on('rotate',()=>{const b=((M.getBearing()%360)+360)%360;n.hidden=b<1||b>359})}
 let aimStop=null;
 function aim(on){$('aim').classList.toggle('on',on);$('aimBar').classList.toggle('on',on);if(!on)aimStop=null}
 function aimFor(s){
